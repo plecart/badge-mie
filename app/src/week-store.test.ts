@@ -695,8 +695,11 @@ describe("loadWeek, avec un jour rangé pendant le chargement", () => {
     });
   });
 
-  it("garde dans l'état local et montre à sa dernière valeur un jour en attente au début du chargement, re-pointé puis envoyé pendant la lecture", async () => {
-    const storage = memoryStorage();
+  /**
+   * Une File d'envoi sur `storage` où `ARRIVAL` attend, faute de réseau au moment où il est pointé,
+   * et dont les envois suivants aboutissent.
+   */
+  async function queueWithArrivalPending(storage: KeyValueStorage) {
     let online = false;
     const queue = createSendQueue({
       storage,
@@ -707,6 +710,12 @@ describe("loadWeek, avec un jour rangé pendant le chargement", () => {
     await queue.record(ARRIVAL);
     await queue.flush();
     online = true;
+    return queue;
+  }
+
+  it("garde dans l'état local et montre à sa dernière valeur un jour en attente au début du chargement, re-pointé puis envoyé pendant la lecture", async () => {
+    const storage = memoryStorage();
+    const queue = await queueWithArrivalPending(storage);
     let pendingWhenAnswered: PresenceDay[] = [];
 
     const views = await viewsOf(MONDAY, {
@@ -726,5 +735,34 @@ describe("loadWeek, avec un jour rangé pendant le chargement", () => {
       views.at(-1),
       (await viewsOf(MONDAY, { storage, read: offline }))[0],
     ]).toEqual([[], expected, expected]);
+  });
+
+  it("garde affichée à sa dernière valeur, quand l'état local ne peut pas garder la réponse du serveur, un jour en attente au début du chargement, re-pointé puis envoyé pendant la lecture", async () => {
+    const memory = memoryStorage();
+    let answered = false;
+    const storage: KeyValueStorage = {
+      getItem: memory.getItem,
+      setItem: async (key, value) => {
+        if (answered) throw new Error("stockage plein");
+        await memory.setItem(key, value);
+      },
+    };
+    const queue = await queueWithArrivalPending(storage);
+
+    const views = await viewsOf(MONDAY, {
+      storage,
+      read: async () => {
+        await queue.record(POINTED);
+        await queue.flush();
+        answered = true;
+        return SERVER;
+      },
+      pending: queue.pendingDays,
+    });
+
+    expect(views.slice(-2)).toEqual([
+      { days: withPointed(SERVER), unreachable: false },
+      { days: withPointed(SERVER), unreachable: true },
+    ]);
   });
 });
