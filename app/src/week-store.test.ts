@@ -33,6 +33,8 @@ const POINTED: PresenceDay = {
   arrivee: "07:45",
   depart: "16:30",
 };
+/** `POINTED` avant son départ : l'arrivée seule. */
+const ARRIVAL: PresenceDay = { ...POINTED, depart: null };
 
 /** Le mardi de la semaine de `MONDAY`, en attente d'envoi : l'arrivée pointée, pas le départ. */
 const PENDING_TUESDAY: PresenceDay = {
@@ -582,11 +584,6 @@ describe("loadWeek, avec des jours en attente d'envoi", () => {
 
 describe("loadWeek, avec un jour rangé pendant le chargement", () => {
   it("garde dans l'état local et montre un pointage enregistré puis envoyé pendant la lecture, qu'une réponse du serveur qui le précède ne porte pas", async () => {
-    const arrival: PresenceDay = {
-      jour: "2026-11-18",
-      arrivee: "07:45",
-      depart: null,
-    };
     const storage = memoryStorage();
     const queue = createSendQueue({ storage, send: async () => {} });
     let pendingWhenAnswered: PresenceDay[] = [];
@@ -595,15 +592,15 @@ describe("loadWeek, avec un jour rangé pendant le chargement", () => {
       storage,
       // Le serveur répond la semaine telle qu'il la lisait avant l'envoi du pointage.
       read: async () => {
-        await queue.record(arrival);
+        await queue.record(ARRIVAL);
         await queue.flush();
         pendingWhenAnswered = await queue.pendingDays();
-        return withDay(SERVER, emptyDay(arrival.jour));
+        return withDay(SERVER, emptyDay(ARRIVAL.jour));
       },
       pending: queue.pendingDays,
     });
 
-    const expected = { days: withDay(SERVER, arrival), unreachable: false };
+    const expected = { days: withDay(SERVER, ARRIVAL), unreachable: false };
     expect([
       pendingWhenAnswered,
       views.at(-1),
@@ -665,5 +662,69 @@ describe("loadWeek, avec un jour rangé pendant le chargement", () => {
       days: withPointed(SERVER),
       unreachable: false,
     });
+  });
+
+  it("montre la valeur en file d'un jour re-pointé pendant l'enregistrement de la réponse du serveur, plutôt que sa valeur rangée pendant la lecture", async () => {
+    const memory = memoryStorage();
+    let answered = false;
+    let queue: PresenceDay[] = [];
+    const storage: KeyValueStorage = {
+      getItem: async (key) => {
+        // La relecture de l'état local qui suit la réponse : le départ entre dans la file, et son
+        // `saveDay` attend la fin de l'enregistrement.
+        if (answered) queue = [POINTED];
+        return memory.getItem(key);
+      },
+      setItem: memory.setItem,
+    };
+    await saveWeek(storage, MONDAY, LOCAL);
+
+    const views = await viewsOf(MONDAY, {
+      storage,
+      read: async () => {
+        await saveDay(storage, ARRIVAL);
+        answered = true;
+        return SERVER;
+      },
+      pending: async () => queue,
+    });
+
+    expect(views.at(-1)).toEqual({
+      days: withPointed(SERVER),
+      unreachable: false,
+    });
+  });
+
+  it("garde dans l'état local et montre à sa dernière valeur un jour en attente au début du chargement, re-pointé puis envoyé pendant la lecture", async () => {
+    const storage = memoryStorage();
+    let online = false;
+    const queue = createSendQueue({
+      storage,
+      send: async () => {
+        if (!online) throw new ServerUnreachableError();
+      },
+    });
+    await queue.record(ARRIVAL);
+    await queue.flush();
+    online = true;
+    let pendingWhenAnswered: PresenceDay[] = [];
+
+    const views = await viewsOf(MONDAY, {
+      storage,
+      read: async () => {
+        await queue.record(POINTED);
+        await queue.flush();
+        pendingWhenAnswered = await queue.pendingDays();
+        return SERVER;
+      },
+      pending: queue.pendingDays,
+    });
+
+    const expected = { days: withPointed(SERVER), unreachable: false };
+    expect([
+      pendingWhenAnswered,
+      views.at(-1),
+      (await viewsOf(MONDAY, { storage, read: offline }))[0],
+    ]).toEqual([[], expected, expected]);
   });
 });
