@@ -643,19 +643,21 @@ describe("loadWeek, avec un jour rangé pendant le chargement", () => {
   );
 
   it("garde dans l'état local la réponse du serveur et un jour rangé pendant son enregistrement, sur un stockage à lecture tardive", async () => {
-    const storage = lateReadStorage();
-    await saveWeek(storage, MONDAY, LOCAL);
+    const late = lateReadStorage();
+    await saveWeek(late, MONDAY, LOCAL);
     let saving = Promise.resolve();
-    let viewsShown = 0;
-
-    await loadWeek(
-      MONDAY,
-      { storage, read: async () => SERVER, pending: async () => [] },
-      () => {
-        // La réponse du serveur, la deuxième vue, s'affiche avant de s'enregistrer.
-        if (++viewsShown === 2) saving = saveDay(storage, POINTED);
+    let reads = 0;
+    const storage: KeyValueStorage = {
+      getItem: (key) => {
+        // La deuxième lecture est la relecture de l'état local qui ouvre l'enregistrement de la
+        // réponse du serveur : le jour se range pendant qu'elle est en cours.
+        if (++reads === 2) saving = saveDay(storage, POINTED);
+        return late.getItem(key);
       },
-    );
+      setItem: late.setItem,
+    };
+
+    await viewsOf(MONDAY, { storage, read: async () => SERVER });
     await saving;
 
     expect((await viewsOf(MONDAY, { storage, read: offline }))[0]).toEqual({
