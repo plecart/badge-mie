@@ -8,7 +8,11 @@ import {
   writeDay,
 } from "./api";
 import { stubFetch, useFakeTimers } from "./fake-fetch";
-import { memoryStorage, storageHolding } from "./memory-storage";
+import {
+  lateReadStorage,
+  memoryStorage,
+  storageHolding,
+} from "./memory-storage";
 import { createSendQueue } from "./send-queue";
 import { type KeyValueStorage, loadWeek, type WeekView } from "./week-store";
 
@@ -47,22 +51,6 @@ async function storageWaiting(
   for (const day of days) await queue.record(day);
   await queue.flush();
   return storage;
-}
-
-/**
- * Un stockage en mémoire dont chaque lecture rend l'état du moment où elle part, une tâche plus
- * tard : deux lectures-écritures qui se chevauchent y lisent le même état.
- */
-function lateReadStorage(): KeyValueStorage {
-  const memory = memoryStorage();
-  return {
-    getItem: async (key) => {
-      const text = await memory.getItem(key);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      return text;
-    },
-    setItem: memory.setItem,
-  };
 }
 
 /**
