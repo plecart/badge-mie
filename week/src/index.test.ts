@@ -9,6 +9,7 @@ import {
   formatDuration,
   holidays,
   isIsoDate,
+  isLive,
   isMonday,
   isNonWorkingDay,
   isoWeek,
@@ -16,9 +17,11 @@ import {
   isTimeOrNull,
   mondayOf,
   type PresenceDay,
+  reachesWorkday,
   weekDates,
   weekDays,
   weekRangeLabel,
+  WEEK_TARGET_MINUTES,
   weekTotal,
   WORKDAY_MINUTES,
 } from "@badge-mie/week";
@@ -400,15 +403,36 @@ describe("WORKDAY_MINUTES", () => {
   });
 });
 
+describe("WEEK_TARGET_MINUTES", () => {
+  it("vaut l'objectif de la semaine, 42 h 30", () => {
+    expect([WEEK_TARGET_MINUTES, formatDuration(WEEK_TARGET_MINUTES)]).toEqual([
+      2550,
+      "42 h 30",
+    ]);
+  });
+
+  it("vaut cinq journées de travail", () => {
+    expect(WEEK_TARGET_MINUTES).toBe(5 * WORKDAY_MINUTES);
+  });
+});
+
 /**
  * Le total de la semaine du lundi `monday`, chaque jour compté par `dayMinutes` : les journées de
- * `days`, et des journées vides pour les autres jours.
+ * `days`, et des journées vides pour les autres jours ; le jour `clock.date` à l'heure courante
+ * `clock.time`.
  */
-function totalOfWeek(monday: string, days: PresenceDay[] = []): number {
+function totalOfWeek(
+  monday: string,
+  days: PresenceDay[] = [],
+  clock?: { date: string; time: string },
+): number {
   const byDate = new Map(days.map((day) => [day.jour, day]));
   return weekTotal(
     weekDates(monday).map((jour) =>
-      dayMinutes(byDate.get(jour) ?? emptyDay(jour)),
+      dayMinutes(
+        byDate.get(jour) ?? emptyDay(jour),
+        jour === clock?.date ? clock.time : undefined,
+      ),
     ),
   );
 }
@@ -436,22 +460,35 @@ describe("dayMinutes", () => {
     ).toBe(150);
   });
 
+  // Le total avant les journées : `%i` prendrait sinon le tableau des journées.
   it.each([
-    ["2026-11-09", "sans pointage", [], WORKDAY_MINUTES],
+    ["2026-11-09", "sans pointage", WORKDAY_MINUTES, []],
     [
       "2026-11-09",
       "au férié pointé de 09:00 à 12:00",
-      [{ jour: "2026-11-11", arrivee: "09:00", depart: "12:00" }],
       180,
+      [{ jour: "2026-11-11", arrivee: "09:00", depart: "12:00" }],
     ],
     [
       "2026-11-09",
       "au férié pointé à l'arrivée seule",
-      [{ jour: "2026-11-11", arrivee: "09:00", depart: null }],
       0,
+      [{ jour: "2026-11-11", arrivee: "09:00", depart: null }],
     ],
-    ["2026-10-26", "sans pointage, au férié un dimanche", [], 0],
-  ])("totalise la semaine du %s %s : %i minutes", (monday, _, days, total) => {
+    ["2026-10-26", "sans pointage, au férié un dimanche", 0, []],
+    [
+      "2026-11-09",
+      "au férié pointé de 09:00 à 17:30, compté une fois",
+      WORKDAY_MINUTES,
+      [{ jour: "2026-11-11", arrivee: "09:00", depart: "17:30" }],
+    ],
+    [
+      "2026-11-23",
+      "au samedi pointé de 09:00 à 17:30",
+      WORKDAY_MINUTES,
+      [{ jour: "2026-11-28", arrivee: "09:00", depart: "17:30" }],
+    ],
+  ])("totalise la semaine du %s %s : %i minutes", (monday, _, total, days) => {
     expect(totalOfWeek(monday, days)).toBe(total);
   });
 
@@ -468,6 +505,217 @@ describe("dayMinutes", () => {
     ],
   ])("lève une RangeError qui nomme %s", (_, day, message) => {
     expect(() => dayMinutes(day)).toThrow(new RangeError(message));
+  });
+});
+
+/** Le mardi 24 novembre 2026, aujourd'hui du cas de référence de l'issue #33 : arrivée à 08:15. */
+const TUESDAY_OPEN: PresenceDay = {
+  jour: "2026-11-24",
+  arrivee: "08:15",
+  depart: null,
+};
+
+/** Le mardi 24 novembre 2026, arrivée corrigée à 09:00, sans départ. */
+const ARRIVAL_AT_NINE: PresenceDay = { ...TUESDAY_OPEN, arrivee: "09:00" };
+
+/** Le lundi 23 novembre 2026 du cas de référence de l'issue #33, pointé de 08:00 à 16:30. */
+const MONDAY_FULL: PresenceDay = {
+  jour: "2026-11-23",
+  arrivee: "08:00",
+  depart: "16:30",
+};
+
+describe("total de la semaine en direct", () => {
+  it.each([
+    ["à 11:27", "11 h 42", TUESDAY_OPEN, "11:27"],
+    ["à 11:28", "11 h 43", TUESDAY_OPEN, "11:28"],
+    [
+      "après son départ pointé à 16:45",
+      "17 h 00",
+      { ...TUESDAY_OPEN, depart: "16:45" },
+      "16:46",
+    ],
+  ])(
+    "totalise la semaine du 2026-11-23, le mardi %s, en « %s »",
+    (_, text, tuesday, time) => {
+      const total = totalOfWeek("2026-11-23", [MONDAY_FULL, tuesday], {
+        date: "2026-11-24",
+        time,
+      });
+      expect(formatDuration(total)).toBe(text);
+    },
+  );
+});
+
+/** Le mardi 24 novembre 2026, arrivée à 08:00, sans départ. */
+const OPEN_AT_EIGHT: PresenceDay = { ...TUESDAY_OPEN, arrivee: "08:00" };
+
+/** L'heure `HH:MM` qui suit 08:00 de `minutes` minutes, dans la même journée. */
+function eightPlus(minutes: number): string {
+  const total = 8 * 60 + minutes;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
+describe("reachesWorkday", () => {
+  it.each([
+    ["un lundi pointé de 08:00 à 16:30", MONDAY_FULL, undefined],
+    ["une arrivée à 08:00 sans départ, à 16:30", OPEN_AT_EIGHT, "16:30"],
+    [
+      "un samedi pointé de 09:00 à 17:30",
+      { jour: "2026-11-28", arrivee: "09:00", depart: "17:30" },
+      undefined,
+    ],
+    [
+      "un dimanche pointé de 09:00 à 17:30",
+      { jour: "2026-11-29", arrivee: "09:00", depart: "17:30" },
+      undefined,
+    ],
+    [
+      "un férié en semaine pointé de 09:00 à 17:30",
+      { jour: "2026-11-11", arrivee: "09:00", depart: "17:30" },
+      undefined,
+    ],
+  ])("atteint la journée de travail pour %s", (_, day, now) => {
+    expect(reachesWorkday(day, now)).toBe(true);
+  });
+
+  it.each([
+    [
+      "un lundi pointé de 08:00 à 16:29",
+      { ...MONDAY_FULL, depart: "16:29" },
+      undefined,
+    ],
+    ["une arrivée à 08:00 sans départ, à 16:29", OPEN_AT_EIGHT, "16:29"],
+    [
+      "une arrivée à 08:00 sans départ, sans heure courante",
+      OPEN_AT_EIGHT,
+      undefined,
+    ],
+    [
+      "un férié en semaine sans pointage, crédité d'une journée",
+      emptyDay("2026-11-11"),
+      undefined,
+    ],
+  ])("n'atteint pas la journée de travail pour %s", (_, day, now) => {
+    expect(reachesWorkday(day, now)).toBe(false);
+  });
+
+  it.each([
+    [WORKDAY_MINUTES - 1, false],
+    [WORKDAY_MINUTES, true],
+  ])(
+    "lit son seuil dans WORKDAY_MINUTES : à %i minutes, pointées ou en direct, %s",
+    (minutes, reached) => {
+      const end = eightPlus(minutes);
+      expect([
+        reachesWorkday({ ...OPEN_AT_EIGHT, depart: end }),
+        reachesWorkday(OPEN_AT_EIGHT, end),
+      ]).toEqual([reached, reached]);
+    },
+  );
+
+  it("lève une RangeError qui nomme une heure courante mal formée", () => {
+    expect(() => reachesWorkday(MONDAY_FULL, "8:00")).toThrow(
+      new RangeError("heure invalide : « 8:00 », attendu HH:MM"),
+    );
+  });
+});
+
+describe("isLive", () => {
+  it.each([
+    ["une arrivée à 08:15 sans départ, à 11:27", TUESDAY_OPEN, "11:27"],
+    ["une arrivée à 09:00 sans départ, à 09:00", ARRIVAL_AT_NINE, "09:00"],
+  ])("dit en direct %s", (_, day, now) => {
+    expect(isLive(day, now)).toBe(true);
+  });
+
+  it.each([
+    ["une arrivée à venir à 09:00, à 08:40", ARRIVAL_AT_NINE, "08:40"],
+    ["un jour complet", { ...TUESDAY_OPEN, depart: "16:45" }, "17:00"],
+    [
+      "un jour qui n'a qu'un départ",
+      { ...TUESDAY_OPEN, arrivee: null, depart: "17:00" },
+      "18:00",
+    ],
+    ["un férié en semaine sans pointage", emptyDay("2026-11-11"), "10:00"],
+  ])("ne dit pas en direct %s", (_, day, now) => {
+    expect(isLive(day, now)).toBe(false);
+  });
+
+  it.each([
+    ["une heure courante mal formée", emptyDay("2026-11-24"), "8:00", "8:00"],
+    [
+      "l'arrivée mal formée d'un jour sans départ",
+      { ...TUESDAY_OPEN, arrivee: "8:15" },
+      "09:00",
+      "8:15",
+    ],
+  ])("lève une RangeError qui nomme %s", (_, day, now, invalid) => {
+    expect(() => isLive(day, now)).toThrow(
+      new RangeError(`heure invalide : « ${invalid} », attendu HH:MM`),
+    );
+  });
+});
+
+describe("dayMinutes en direct, à l'heure courante", () => {
+  it.each([
+    ["11:27", 192],
+    ["11:28", 193],
+  ])(
+    "compte d'une arrivée à 08:15 sans départ, à %s, %i minutes",
+    (now, minutes) => {
+      expect(dayMinutes(TUESDAY_OPEN, now)).toBe(minutes);
+    },
+  );
+
+  it.each([
+    ["08:40", null],
+    ["09:00", 0],
+  ])("compte d'une arrivée à venir à 09:00, à %s, %j", (now, minutes) => {
+    expect(dayMinutes(ARRIVAL_AT_NINE, now)).toBe(minutes);
+  });
+
+  it("compte d'un jour complet ses heures pointées, pas l'heure courante", () => {
+    expect(
+      dayMinutes(
+        { ...TUESDAY_OPEN, arrivee: "08:12", depart: "15:54" },
+        "11:27",
+      ),
+    ).toBe(462);
+  });
+
+  it.each([
+    [
+      "un jour qui n'a qu'un départ",
+      { ...TUESDAY_OPEN, arrivee: null, depart: "17:00" },
+    ],
+    ["un jour sans aucune heure", emptyDay("2026-11-24")],
+  ])("ne compte rien pour %s", (_, day) => {
+    expect(dayMinutes(day, "18:00")).toBeNull();
+  });
+
+  it("compte à un férié en semaine sans pointage son crédit, inchangé", () => {
+    expect(dayMinutes(emptyDay("2026-11-11"), "10:00")).toBe(WORKDAY_MINUTES);
+  });
+
+  it.each([
+    ["un jour commencé", TUESDAY_OPEN],
+    ["un jour complet", { ...TUESDAY_OPEN, depart: "16:45" }],
+    ["un férié en semaine sans pointage", emptyDay("2026-11-11")],
+  ])(
+    "lève une RangeError qui nomme une heure courante mal formée, pour %s",
+    (_, day) => {
+      expect(() => dayMinutes(day, "8:00")).toThrow(
+        new RangeError("heure invalide : « 8:00 », attendu HH:MM"),
+      );
+    },
+  );
+
+  it("lève une RangeError qui nomme l'arrivée mal formée d'un jour sans départ", () => {
+    expect(() =>
+      dayMinutes({ ...TUESDAY_OPEN, arrivee: "8:15" }, "09:00"),
+    ).toThrow(new RangeError("heure invalide : « 8:15 », attendu HH:MM"));
   });
 });
 

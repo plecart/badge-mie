@@ -173,7 +173,7 @@ export function WeekScreen({
   const isCurrent = monday >= currentMonday;
   // Ce que compte chaque jour, un férié en semaine non pointé compris (`dayMinutes`).
   const total = days
-    ? formatDuration(weekTotal(days.map(dayMinutes)))
+    ? formatDuration(weekTotal(days.map((day) => dayMinutes(day))))
     : MISSING;
   const gestures = useGestures({
     queue,
