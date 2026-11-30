@@ -65,7 +65,7 @@ const OVERLINE_SPACING = 0.08 * OVERLINE_SIZE;
 
 /**
  * Combien de temps « Enregistré » reste affiché, puis la durée de son fondu (issue #33, décision
- * « Durées du toast ») : ajustables à l'arrêt visuel.
+ * « Durées du toast »), retenues à l'arrêt visuel de la PR #54.
  */
 const SAVED_VISIBLE_MS = 3000;
 const SAVED_FADE_MS = 1000;
