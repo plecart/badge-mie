@@ -14,6 +14,9 @@ import {
   PUNCH_LABELS,
   punchMessage,
   REFUSAL_TEXTS,
+  SAVED,
+  totalText,
+  WEEK_TARGET_TEXT,
   WIDGET_CONFIRM,
   WIDGET_PUNCH_LABELS,
 } from "./labels";
@@ -138,61 +141,112 @@ function holiday(arrivee: string | null, depart: string | null): PresenceDay {
 
 describe("durationText", () => {
   it.each([
-    ["un jour passé complet", false, "8 h 35", workday("08:30", "17:05")],
-    ["aujourd'hui complet", true, "8 h 35", workday("08:30", "17:05")],
+    ["un jour passé complet", null, "8 h 35", workday("08:30", "17:05")],
+    ["aujourd'hui complet", "18:00", "8 h 35", workday("08:30", "17:05")],
     [
-      "aujourd'hui commencé et non terminé",
-      true,
-      "en cours",
-      workday("08:30", null),
+      "aujourd'hui arrivé à 08:15, sans départ",
+      "11:27",
+      "3 h 12",
+      workday("08:15", null),
     ],
-    ["un jour passé sans départ", false, "—", workday("08:30", null)],
-    ["un jour passé qui n'a qu'un départ", false, "—", workday(null, "17:05")],
-    ["aujourd'hui qui n'a qu'un départ", true, "—", workday(null, "17:05")],
-    ["un jour sans aucune heure", false, "", workday(null, null)],
-    ["aujourd'hui sans aucune heure", true, "", workday(null, null)],
+    [
+      "aujourd'hui arrivé à 08:15, sans départ",
+      "11:28",
+      "3 h 13",
+      workday("08:15", null),
+    ],
+    [
+      "aujourd'hui arrivé à 08:15, parti à 16:45",
+      "16:46",
+      "8 h 30",
+      workday("08:15", "16:45"),
+    ],
+    [
+      "aujourd'hui, une arrivée à venir à 09:00",
+      "08:40",
+      "en cours",
+      workday("09:00", null),
+    ],
+    [
+      "aujourd'hui, une arrivée à 09:00",
+      "09:00",
+      "0 h 00",
+      workday("09:00", null),
+    ],
+    ["un jour passé sans départ", null, "—", workday("08:30", null)],
+    ["un jour passé qui n'a qu'un départ", null, "—", workday(null, "17:05")],
+    ["aujourd'hui qui n'a qu'un départ", "18:00", "—", workday(null, "17:05")],
+    ["un jour sans aucune heure", null, "", workday(null, null)],
+    ["aujourd'hui sans aucune heure", "10:00", "", workday(null, null)],
     [
       "un férié en semaine sans aucune heure",
-      false,
+      null,
       "8 h 30",
       holiday(null, null),
     ],
     [
       "un férié en semaine pointé de 09:00 à 12:00",
-      false,
+      null,
       "3 h 00",
       holiday("09:00", "12:00"),
     ],
     [
       "un férié en semaine passé, à la seule arrivée",
-      false,
+      null,
       "—",
       holiday("09:00", null),
     ],
     [
-      "aujourd'hui, un férié en semaine commencé",
-      true,
+      "aujourd'hui, un férié en semaine commencé à 09:00",
+      "10:00",
+      "1 h 00",
+      holiday("09:00", null),
+    ],
+    [
+      "aujourd'hui, un férié en semaine, une arrivée à venir à 09:00",
+      "08:40",
       "en cours",
       holiday("09:00", null),
     ],
     [
       "un férié un dimanche sans aucune heure",
-      false,
+      null,
       "",
       emptyDay("2026-11-01"),
     ],
-  ])("affiche pour %s (aujourd'hui : %s) « %s »", (_, isToday, text, day) => {
-    expect(durationText(day, isToday)).toBe(text);
+  ])("affiche pour %s (heure courante : %s) « %s »", (_, now, text, day) => {
+    expect(durationText(day, now)).toBe(text);
   });
 });
 
 describe("pendingText", () => {
   it.each([
-    [0, "Enregistré"],
     [1, "En attente d'envoi (1)"],
     [3, "En attente d'envoi (3)"],
   ])("indique %i jour(s) en attente d'envoi par « %s »", (count, text) => {
     expect(pendingText(count)).toBe(text);
+  });
+});
+
+describe("SAVED", () => {
+  it("confirme le départ du dernier jour en attente par « Enregistré »", () => {
+    expect(SAVED).toBe("Enregistré");
+  });
+});
+
+describe("totalText", () => {
+  it.each([
+    [702, "11 h 42"],
+    [0, "0 h 00"],
+    [null, "—"],
+  ])("écrit le total de la semaine %j « %s »", (minutes, text) => {
+    expect(totalText(minutes)).toBe(text);
+  });
+});
+
+describe("WEEK_TARGET_TEXT", () => {
+  it("écrit après le total l'objectif de la semaine, « / 42 h 30 »", () => {
+    expect(WEEK_TARGET_TEXT).toBe("/ 42 h 30");
   });
 });
 

@@ -540,7 +540,10 @@ export function departureFollowsArrival(
  */
 export const WORKDAY_MINUTES = 510;
 
-/** L'objectif de la semaine, 42 h 30 : cinq journées de travail (ADR-0001, « Décision », point 5). */
+/**
+ * L'objectif de la semaine, 42 h 30 : cinq journées de travail (ADR-0001, « Décision »,
+ * point 5).
+ */
 export const WEEK_TARGET_MINUTES = 5 * WORKDAY_MINUTES;
 
 /**

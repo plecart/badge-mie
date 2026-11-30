@@ -1,10 +1,10 @@
 /**
  * Les textes de l'écran de la semaine qui dépendent d'un état : le libellé du bouton de pointage et
  * son indication pour TalkBack, le message de la barre du dernier geste, accepté, refusé ou
- * interrompu, la durée d'une carte, l'indicateur d'envoi, la ligne sous le bouton (issue #4,
- * décision 1) ; et ceux que le bouton du widget d'écran d'accueil ajoute aux libellés de l'app
- * (issue #20). Module pur : l'écran et le widget les composent sans rien décider (PRD #1,
- * module 5).
+ * interrompu, la durée d'une carte, le total de la semaine et son objectif, l'indicateur d'envoi,
+ * la ligne sous le bouton (issue #4, décision 1 ; issue #33) ; et ceux que le bouton du widget
+ * d'écran d'accueil ajoute aux libellés de l'app (issue #20). Module pur : l'écran et le widget les
+ * composent sans rien décider (PRD #1, module 5).
  */
 
 import {
@@ -12,6 +12,7 @@ import {
   dayMinutes,
   formatDuration,
   type PresenceDay,
+  WEEK_TARGET_MINUTES,
 } from "@badge-mie/week";
 import type { PunchAction, Refusal, TimeField } from "./punch";
 
@@ -116,31 +117,55 @@ export function editMessage(field: TimeField, time: string | null): string {
  * Rend ce qu'affiche la carte d'un jour à la place de sa durée.
  *
  * @param day - La journée de la carte.
- * @param isToday - Vrai pour la carte d'aujourd'hui.
+ * @param now - L'heure courante `HH:MM` pour la carte d'aujourd'hui, `null` pour toute autre.
  * @returns Ce que compte le jour ({@link dayMinutes}), formaté : sa durée (« 8 h 35 ») s'il a ses
- *   deux heures, « 8 h 30 » pour un férié du lundi au vendredi sans aucune heure ; sinon « en
- *   cours » pour aujourd'hui commencé et non terminé, et pour lui seul (PRD #1, story 6 amendée),
- *   un férié compris ; « — » pour tout autre jour qui a une heure sans l'autre ; rien pour un
- *   autre jour sans aucune heure.
- * @throws {RangeError} si `day.jour` n'est pas une date réelle, ou si une heure présente n'est
- *   pas une heure `HH:MM`, comme {@link dayMinutes}.
+ *   deux heures, sa durée en direct aujourd'hui commencé et non terminé, de l'arrivée à `now`
+ *   (« 0 h 00 » à l'heure d'arrivée), « 8 h 30 » pour un férié du lundi au vendredi sans aucune
+ *   heure ; sinon « en cours » aujourd'hui tant que `now` précède l'arrivée, et pour lui seul
+ *   (issue #33, « Arrivée à venir »), un férié compris ; « — » pour tout autre jour qui a une
+ *   heure sans l'autre ; rien pour un jour sans aucune heure.
+ * @throws {RangeError} si `day.jour` n'est pas une date réelle, ou sur `now` ou une heure lue mal
+ *   formés, comme {@link dayMinutes}.
  */
-export function durationText(day: PresenceDay, isToday: boolean): string {
-  const minutes = dayMinutes(day);
+export function durationText(day: PresenceDay, now: string | null): string {
+  const minutes = dayMinutes(day, now ?? undefined);
   if (minutes !== null) return formatDuration(minutes);
   if (day.arrivee === null && day.depart === null) return "";
-  return isToday && day.depart === null ? "en cours" : MISSING;
+  return now !== null && day.depart === null ? "en cours" : MISSING;
 }
 
 /**
- * Rend le texte de l'indicateur d'envoi, à côté du total (PRD #1, stories 39 et 40).
+ * Rend le total de la semaine, sur la ligne du total devant {@link WEEK_TARGET_TEXT}.
  *
- * @param count - Le nombre de jours en attente d'envoi.
- * @returns « Enregistré » quand aucun jour n'attend, « En attente d'envoi (n) » sinon.
+ * @param minutes - Le total en minutes, `null` tant que la semaine se charge.
+ * @returns Le total formaté (« 11 h 42 »), « — » s'il est inconnu.
+ */
+export function totalText(minutes: number | null): string {
+  return minutes === null ? MISSING : formatDuration(minutes);
+}
+
+/**
+ * Ce qui suit le total de la semaine : son objectif, « / 42 h 30 » (ADR-0001, « Décision »,
+ * point 5), affiché sur toute semaine, passée comprise.
+ */
+export const WEEK_TARGET_TEXT = `/ ${formatDuration(WEEK_TARGET_MINUTES)}`;
+
+/**
+ * Rend le texte de l'indicateur d'envoi, à droite de la ligne du total, tant que des jours
+ * attendent l'envoi (PRD #1, stories 39 et 40).
+ *
+ * @param count - Le nombre de jours en attente d'envoi, au moins un.
+ * @returns « En attente d'envoi (n) ».
  */
 export function pendingText(count: number): string {
-  return count === 0 ? "Enregistré" : `En attente d'envoi (${count})`;
+  return `En attente d'envoi (${count})`;
 }
+
+/**
+ * Le texte de l'indicateur d'envoi quand le dernier jour en attente vient de partir, affiché
+ * quelques secondes (issue #33, décision « Enregistré »).
+ */
+export const SAVED = "Enregistré";
 
 /**
  * Rend la ligne sous le bouton du bas : la date du jour et l'heure courante.

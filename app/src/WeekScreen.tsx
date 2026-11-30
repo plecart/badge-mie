@@ -1,9 +1,10 @@
 /**
  * L'écran de la semaine, variante « Pouce » du prototype : l'en-tête et ses flèches, la ligne du
- * total et de l'indicateur d'envoi, les sept cartes du lundi au dimanche et la bande du bas
- * (issue #3, « Décisions », point 7 ; issue #4, décision 1). Il s'ouvre sur la semaine en cours,
- * et passe à la nouvelle quand son horloge change de semaine, sauf s'il affiche une semaine passée
- * (`./current-week`). On y pointe aujourd'hui en maintenant le bouton du bas, et on y corrige une
+ * total sur l'objectif de la semaine et de l'indicateur d'envoi, les sept cartes du lundi au
+ * dimanche et la bande du bas (issue #3, « Décisions », point 7 ; issue #4, décision 1 ;
+ * issue #33). Le total avance en direct avec la journée en cours. Il s'ouvre sur la semaine en
+ * cours, et passe à la nouvelle quand son horloge change de semaine, sauf s'il affiche une semaine
+ * passée (`./current-week`). On y pointe aujourd'hui en maintenant le bouton du bas, et on y corrige une
  * heure d'un jour passé ou d'aujourd'hui en la touchant (`./use-gestures`). Chaque geste passe
  * par la File d'envoi, que l'écran relance à son ouverture, au retour du réseau et au retour au
  * premier plan (issue #4, décision 8).
@@ -12,7 +13,6 @@
 import {
   addWeeks,
   dayMinutes,
-  formatDuration,
   isoWeek,
   mondayOf,
   weekDays,
@@ -24,23 +24,32 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { addNetworkStateListener } from "expo-network";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
+  Animated,
   AppState,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useAnimatedValue,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { readWeek, TokenRejectedError, writeDay } from "./api";
 import { followCurrentWeek } from "./current-week";
 import { DayCard } from "./DayCard";
-import { clockLine, MISSING, pendingText } from "./labels";
+import {
+  clockLine,
+  pendingText,
+  SAVED,
+  totalText,
+  WEEK_TARGET_TEXT,
+} from "./labels";
 import { PunchDock } from "./PunchDock";
-import { createSendQueue } from "./send-queue";
+import { createSendQueue, justEmptied } from "./send-queue";
 import { FONTS, type Palette, usePalette } from "./theme";
 import { useClock } from "./use-clock";
 import { useGestures } from "./use-gestures";
+import { useReduceMotion } from "./use-reduce-motion";
 import { refreshWidget } from "./widget-handler";
 import { loadWeek, type WeekView } from "./week-store";
 
@@ -53,6 +62,13 @@ const DISABLED_OPACITY = 0.28;
 /** Le corps du sur-titre de l'en-tête, et son espacement de 0,08em. */
 const OVERLINE_SIZE = 11;
 const OVERLINE_SPACING = 0.08 * OVERLINE_SIZE;
+
+/**
+ * Combien de temps « Enregistré » reste affiché, puis la durée de son fondu (issue #33, décision
+ * « Durées du toast ») : ajustables à l'arrêt visuel.
+ */
+const SAVED_VISIBLE_MS = 3000;
+const SAVED_FADE_MS = 1000;
 
 /**
  * @param token - Le jeton d'accès, pour lire et écrire les journées sur le serveur.
@@ -171,10 +187,15 @@ export function WeekScreen({
       : { days: null, unreachable: false };
   const days = view.days;
   const isCurrent = monday >= currentMonday;
-  // Ce que compte chaque jour, un férié en semaine non pointé compris (`dayMinutes`).
-  const total = days
-    ? formatDuration(weekTotal(days.map((day) => dayMinutes(day))))
-    : MISSING;
+  // Ce que compte chaque jour, un férié en semaine non pointé compris, aujourd'hui en direct
+  // (`dayMinutes`).
+  const total =
+    days &&
+    weekTotal(
+      days.map((day) =>
+        dayMinutes(day, day.jour === clock.date ? clock.time : undefined),
+      ),
+    );
   const gestures = useGestures({
     queue,
     view,
@@ -214,12 +235,11 @@ export function WeekScreen({
           <Text style={[styles.metaText, { color: palette.muted }]}>
             Total{" "}
             <Text style={[styles.totalValue, { color: palette.fg }]}>
-              {total}
-            </Text>
+              {totalText(total)}
+            </Text>{" "}
+            {WEEK_TARGET_TEXT}
           </Text>
-          {pending !== null && (
-            <SendIndicator count={pending} palette={palette} />
-          )}
+          <SendIndicator count={pending} palette={palette} />
         </View>
         {view.unreachable && (
           <Text
@@ -240,6 +260,7 @@ export function WeekScreen({
               day={day}
               name={DAY_NAMES[index]}
               presence={presence}
+              now={day.isToday ? clock.time : null}
               // Jamais un jour futur, ni tant que la semaine n'est pas connue, même injoignable,
               // à la différence du pointage (`pressPunch`) : un jour passé a très probablement
               // des heures sur le serveur, et une heure posée sur une journée supposée vide
@@ -313,29 +334,79 @@ function RoundButton({
 }
 
 /**
- * L'indicateur d'envoi, à côté du total : un point vert quand aucun jour n'attend l'envoi, orange
- * sinon, et son texte (PRD #1, stories 39 et 40).
+ * L'indicateur d'envoi, tout à droite de la ligne du total (PRD #1, stories 39 et 40 ;
+ * issue #33) : un point orange et « En attente d'envoi (n) » tant que des jours attendent l'envoi ;
+ * au départ du dernier, un point vert et « Enregistré », visible {@link SAVED_VISIBLE_MS} puis
+ * effacé en {@link SAVED_FADE_MS} de fondu, sans fondu quand Android demande de supprimer les
+ * animations ; rien sinon, à l'ouverture sur une file vide comprise.
  *
- * @param count - Le nombre de jours en attente d'envoi.
+ * @param count - Le nombre de jours en attente d'envoi, `null` tant que la file ne l'a pas dit.
  */
 function SendIndicator({
   count,
   palette,
 }: {
-  count: number;
+  count: number | null;
+  palette: Palette;
+}) {
+  const reduceMotion = useReduceMotion();
+  const opacity = useAnimatedValue(1);
+  // Le compte du rendu précédent : « Enregistré » se décide à son changement, dans le rendu même,
+  // sans effet, comme le lundi affiché au changement de la semaine en cours (`WeekScreen`).
+  const [previous, setPrevious] = useState(count);
+  const [saved, setSaved] = useState(false);
+  if (count !== previous) {
+    setPrevious(count);
+    setSaved(justEmptied(previous, count));
+  }
+
+  useEffect(() => {
+    if (!saved) return;
+    opacity.setValue(1);
+    const fade = Animated.timing(opacity, {
+      toValue: 0,
+      delay: SAVED_VISIBLE_MS,
+      duration: reduceMotion ? 0 : SAVED_FADE_MS,
+      useNativeDriver: true,
+    });
+    // Arrêté avant la fin — un jour remis en attente, l'écran démonté —, le fondu ne retire rien.
+    fade.start(({ finished }) => {
+      if (finished) setSaved(false);
+    });
+    return () => fade.stop();
+  }, [saved, reduceMotion, opacity]);
+
+  if (count !== null && count > 0) {
+    return (
+      <Indicator
+        dot={palette.pending}
+        text={pendingText(count)}
+        palette={palette}
+      />
+    );
+  }
+  if (!saved) return null;
+  return (
+    <Animated.View style={{ opacity }}>
+      <Indicator dot={palette.accent} text={SAVED} palette={palette} />
+    </Animated.View>
+  );
+}
+
+/** Un point de couleur et son texte, l'état de l'indicateur d'envoi. */
+function Indicator({
+  dot,
+  text,
+  palette,
+}: {
+  dot: string;
+  text: string;
   palette: Palette;
 }) {
   return (
     <View style={styles.indicator}>
-      <View
-        style={[
-          styles.dot,
-          { backgroundColor: count === 0 ? palette.accent : palette.pending },
-        ]}
-      />
-      <Text style={[styles.metaText, { color: palette.muted }]}>
-        {pendingText(count)}
-      </Text>
+      <View style={[styles.dot, { backgroundColor: dot }]} />
+      <Text style={[styles.metaText, { color: palette.muted }]}>{text}</Text>
     </View>
   );
 }
@@ -365,10 +436,17 @@ const styles = StyleSheet.create({
   },
   range: { fontFamily: FONTS.digits, fontSize: 19 },
   meta: { paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
-  totalLine: { flexDirection: "row", alignItems: "center", gap: 16 },
+  totalLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 16,
+  },
   indicator: { flexDirection: "row", alignItems: "center", gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  metaText: { fontFamily: FONTS.text, fontSize: 13 },
+  // Une hauteur de ligne fixe : la ligne du total garde la sienne, l'indicateur d'envoi affiché ou
+  // non, quelles que soient les métriques des deux polices.
+  metaText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 18 },
   totalValue: { fontFamily: FONTS.digitsStrong },
   cards: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
 });

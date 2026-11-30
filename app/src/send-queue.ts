@@ -75,6 +75,22 @@ export async function readPendingDays(
   );
 }
 
+/**
+ * Dit si la file vient de se vider : le dernier jour en attente est parti, ce que l'indicateur
+ * d'envoi confirme quelques secondes par « Enregistré » (issue #33, décision « Enregistré »).
+ *
+ * @param previous - Le nombre de jours en attente d'avant, `null` s'il n'était pas encore lu.
+ * @param count - Le nombre de jours en attente d'à présent, `null` s'il n'est pas encore lu.
+ * @returns `true` seulement au passage de n > 0 à 0 ; `false` à l'ouverture sur une file déjà
+ *   vide (`null` à 0), comme pour une file restée vide.
+ */
+export function justEmptied(
+  previous: number | null,
+  count: number | null,
+): boolean {
+  return previous !== null && previous > 0 && count === 0;
+}
+
 /** Vrai si l'entrée existe et porte la même date, la même arrivée et le même départ que `day`. */
 function isSame(entry: PresenceDay | undefined, day: PresenceDay): boolean {
   return (
