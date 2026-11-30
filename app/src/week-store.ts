@@ -250,9 +250,8 @@ export async function loadWeek(
     const fromServer = overlay(await read(monday), atStart);
     await inTurn(storage, async () => {
       const after = (await readLocalWeek(storage, monday)) ?? emptyWeek(monday);
-      // Une journée rangée pendant la lecture l'emporte sur la réponse, qui peut précéder un
-      // pointage déjà sorti de la file, et sur les jours en attente au début, plus anciens ; la
-      // file d'à présent l'emporte sur elle, `record` l'écrivant avant l'état local.
+      // Du dessous au-dessus : la réponse, les jours en attente au début, les journées rangées
+      // pendant la lecture, la file d'à présent — raisons dans la doc de la fonction.
       const changed = changedDays(before ?? emptyWeek(monday), after);
       shown = overlay(overlay(fromServer, changed), await pendingNow());
       show({ days: shown, unreachable: false });
@@ -261,11 +260,12 @@ export async function loadWeek(
   } catch (error) {
     if (error instanceof TokenRejectedError) throw error;
     const offline = error instanceof ServerUnreachableError;
-    // Un état local qui ne s'est pas lu n'a rien affiché : la semaine reconstruite le remplace.
-    const days = shown ?? rebuilt;
-    show({
-      days: days && (await withPending(days)),
-      unreachable: !offline || days === null,
-    });
+    // Les journées déjà affichées portent déjà les jours en attente au début, à leur rang dans la
+    // superposition : seule la file d'à présent s'y superpose encore. Un état local qui ne s'est
+    // pas lu n'a rien affiché : la semaine reconstruite le remplace.
+    const days = shown
+      ? overlay(shown, await pendingNow())
+      : rebuilt && (await withPending(rebuilt));
+    show({ days, unreachable: !offline || days === null });
   }
 }
