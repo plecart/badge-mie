@@ -141,7 +141,7 @@ function holiday(arrivee: string | null, depart: string | null): PresenceDay {
 
 describe("durationText", () => {
   it.each([
-    ["un jour passé complet", null, "8 h 35", workday("08:30", "17:05")],
+    ["un jour passé complet", undefined, "8 h 35", workday("08:30", "17:05")],
     ["aujourd'hui complet", "18:00", "8 h 35", workday("08:30", "17:05")],
     [
       "aujourd'hui arrivé à 08:15, sans départ",
@@ -173,26 +173,31 @@ describe("durationText", () => {
       "0 h 00",
       workday("09:00", null),
     ],
-    ["un jour passé sans départ", null, "-", workday("08:30", null)],
-    ["un jour passé qui n'a qu'un départ", null, "-", workday(null, "17:05")],
+    ["un jour passé sans départ", undefined, "-", workday("08:30", null)],
+    [
+      "un jour passé qui n'a qu'un départ",
+      undefined,
+      "-",
+      workday(null, "17:05"),
+    ],
     ["aujourd'hui qui n'a qu'un départ", "18:00", "-", workday(null, "17:05")],
-    ["un jour sans aucune heure", null, "", workday(null, null)],
+    ["un jour sans aucune heure", undefined, "", workday(null, null)],
     ["aujourd'hui sans aucune heure", "10:00", "", workday(null, null)],
     [
       "un férié en semaine sans aucune heure",
-      null,
+      undefined,
       "8 h 30",
       holiday(null, null),
     ],
     [
       "un férié en semaine pointé de 09:00 à 12:00",
-      null,
+      undefined,
       "3 h 00",
       holiday("09:00", "12:00"),
     ],
     [
       "un férié en semaine passé, à la seule arrivée",
-      null,
+      undefined,
       "-",
       holiday("09:00", null),
     ],
@@ -210,7 +215,7 @@ describe("durationText", () => {
     ],
     [
       "un férié un dimanche sans aucune heure",
-      null,
+      undefined,
       "",
       emptyDay("2026-11-01"),
     ],
