@@ -169,7 +169,7 @@ function LiveDuration({
 }
 
 /**
- * Une case d'heure : son libellé, puis l'heure, ou « — » si elle manque. Touchable quand le jour
+ * Une case d'heure : son libellé, puis l'heure, ou « - » si elle manque. Touchable quand le jour
  * se corrige : son nom reste son texte visible, et l'indication d'accessibilité dit le geste.
  */
 function TimeSlot({

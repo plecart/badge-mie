@@ -158,9 +158,9 @@ export interface WidgetButton extends WidgetButtonColors {
 export interface WidgetModel {
   /** La couleur de la pastille d'envoi, sans texte. */
   dot: PaletteToken;
-  /** L'arrivée du jour `HH:MM`, ou « — » ({@link MISSING}). */
+  /** L'arrivée du jour `HH:MM`, ou « - » ({@link MISSING}). */
   arrival: string;
-  /** Le départ du jour `HH:MM`, ou « — ». */
+  /** Le départ du jour `HH:MM`, ou « - ». */
   departure: string;
   button: WidgetButton;
 }
@@ -195,12 +195,12 @@ export interface WidgetState {
  *
  * @example // Le mercredi 25 novembre 2026 à 9 h, arrivée à 08:52, rien en attente d'envoi :
  *   widgetModel({ view, now, pending: 0, hasToken: true, phase: null })
- *   // { dot: "accent", arrival: "08:52", departure: "—",
+ *   // { dot: "accent", arrival: "08:52", departure: "-",
  *   //   button: { label: "Badger", accessibilityLabel: "Pointer le départ",
  *   //             background: "accent", color: "accentInk", tap: "punch" } }
  * @param state - Ce que lit le widget ({@link WidgetState}).
  * @returns La pastille en `accent` quand aucun jour n'attend l'envoi, en `pending` sinon ; les
- *   heures du jour, « — » pour une heure vide ou une journée inconnue ; le bouton : « Ouvrir
+ *   heures du jour, « - » pour une heure vide ou une journée inconnue ; le bouton : « Ouvrir
  *   l'app » sans jeton, aux couleurs d'un bouton actif, grisé ou non, même sur une journée
  *   terminée ; sinon celui de l'app au repos, armé ou refusé selon la phase encore affichée à
  *   `now` — une phase ne change rien au bouton éteint.
