@@ -117,7 +117,7 @@ export function editMessage(field: TimeField, time: string | null): string {
  * Rend ce qu'affiche la carte d'un jour à la place de sa durée.
  *
  * @param day - La journée de la carte.
- * @param now - L'heure courante `HH:MM` pour la carte d'aujourd'hui, `null` pour toute autre.
+ * @param now - L'heure courante `HH:MM` pour la carte d'aujourd'hui, absente pour toute autre.
  * @returns Ce que compte le jour ({@link dayMinutes}), formaté : sa durée (« 8 h 35 ») s'il a ses
  *   deux heures, sa durée en direct aujourd'hui commencé et non terminé, de l'arrivée à `now`
  *   (« 0 h 00 » à l'heure d'arrivée), « 8 h 30 » pour un férié du lundi au vendredi sans aucune
@@ -127,11 +127,11 @@ export function editMessage(field: TimeField, time: string | null): string {
  * @throws {RangeError} si `day.jour` n'est pas une date réelle, ou sur `now` ou une heure lue mal
  *   formés, comme {@link dayMinutes}.
  */
-export function durationText(day: PresenceDay, now: string | null): string {
-  const minutes = dayMinutes(day, now ?? undefined);
+export function durationText(day: PresenceDay, now?: string): string {
+  const minutes = dayMinutes(day, now);
   if (minutes !== null) return formatDuration(minutes);
   if (day.arrivee === null && day.depart === null) return "";
-  return now !== null && day.depart === null ? "en cours" : MISSING;
+  return now !== undefined && day.depart === null ? "en cours" : MISSING;
 }
 
 /**

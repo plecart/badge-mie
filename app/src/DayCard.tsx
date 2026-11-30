@@ -57,7 +57,7 @@ function cardBackground(day: WeekDay, palette: Palette): string {
 /**
  * @param name - Le jour abrégé, « Lun. » à « Dim. ».
  * @param presence - La journée lue, ou `undefined` tant que rien n'est arrivé.
- * @param now - L'heure courante `HH:MM` pour la carte d'aujourd'hui, `null` pour toute autre.
+ * @param now - L'heure courante `HH:MM` pour la carte d'aujourd'hui, `undefined` pour toute autre.
  * @param onEdit - Ouvre la correction d'une heure ; `undefined` si le jour ne se corrige pas.
  */
 export function DayCard({
@@ -71,7 +71,7 @@ export function DayCard({
   day: WeekDay;
   name: string | undefined;
   presence: PresenceDay | undefined;
-  now: string | null;
+  now: string | undefined;
   onEdit: ((field: TimeField) => void) | undefined;
   palette: Palette;
 }) {
@@ -80,9 +80,7 @@ export function DayCard({
     styles.duration,
     {
       color:
-        presence && reachesWorkday(presence, now ?? undefined)
-          ? palette.accent
-          : palette.fg,
+        presence && reachesWorkday(presence, now) ? palette.accent : palette.fg,
     },
   ];
   return (
@@ -116,7 +114,7 @@ export function DayCard({
           palette={palette}
         />
       ))}
-      {presence && now !== null && isLive(presence, now) ? (
+      {presence && now !== undefined && isLive(presence, now) ? (
         <LiveDuration style={durationStyle}>
           {durationText(presence, now)}
         </LiveDuration>
