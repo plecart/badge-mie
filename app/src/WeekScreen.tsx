@@ -187,15 +187,13 @@ export function WeekScreen({
       : { days: null, unreachable: false };
   const days = view.days;
   const isCurrent = monday >= currentMonday;
+  // L'heure courante pour aujourd'hui, seul jour qui se compte en direct ; `null` pour un autre.
+  const nowOn = (date: string) => (date === clock.date ? clock.time : null);
   // Ce que compte chaque jour, un férié en semaine non pointé compris, aujourd'hui en direct
   // (`dayMinutes`).
   const total =
     days &&
-    weekTotal(
-      days.map((day) =>
-        dayMinutes(day, day.jour === clock.date ? clock.time : undefined),
-      ),
-    );
+    weekTotal(days.map((day) => dayMinutes(day, nowOn(day.jour) ?? undefined)));
   const gestures = useGestures({
     queue,
     view,
@@ -260,7 +258,7 @@ export function WeekScreen({
               day={day}
               name={DAY_NAMES[index]}
               presence={presence}
-              now={day.isToday ? clock.time : null}
+              now={nowOn(day.date)}
               // Jamais un jour futur, ni tant que la semaine n'est pas connue, même injoignable,
               // à la différence du pointage (`pressPunch`) : un jour passé a très probablement
               // des heures sur le serveur, et une heure posée sur une journée supposée vide
@@ -350,6 +348,9 @@ function SendIndicator({
   palette: Palette;
 }) {
   const reduceMotion = useReduceMotion();
+  // Lu au départ du fondu, sans en être une dépendance : basculer le réglage pendant « Enregistré »
+  // ne relance pas son délai.
+  const fadeDuration = useEffectEvent(() => (reduceMotion ? 0 : SAVED_FADE_MS));
   const opacity = useAnimatedValue(1);
   // Le compte du rendu précédent : « Enregistré » se décide à son changement, dans le rendu même,
   // sans effet, comme le lundi affiché au changement de la semaine en cours (`WeekScreen`).
@@ -366,7 +367,7 @@ function SendIndicator({
     const fade = Animated.timing(opacity, {
       toValue: 0,
       delay: SAVED_VISIBLE_MS,
-      duration: reduceMotion ? 0 : SAVED_FADE_MS,
+      duration: fadeDuration(),
       useNativeDriver: true,
     });
     // Arrêté avant la fin — un jour remis en attente, l'écran démonté —, le fondu ne retire rien.
@@ -374,7 +375,7 @@ function SendIndicator({
       if (finished) setSaved(false);
     });
     return () => fade.stop();
-  }, [saved, reduceMotion, opacity]);
+  }, [saved, opacity]);
 
   if (count !== null && count > 0) {
     return (
