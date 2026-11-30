@@ -3,7 +3,7 @@
  * s'afficher avant la réponse du serveur, ou à sa place sans réseau (PRD #1, « Interactions »,
  * « Lecture d'une semaine »). Une journée enregistrée par la File d'envoi (`./send-queue`) y entre
  * par {@link saveDay} ; la réponse du serveur y entre par {@link loadWeek}, sauf pour les jours en
- * attente d'envoi, qui l'emportent.
+ * attente d'envoi et les journées rangées pendant le chargement, qui l'emportent.
  *
  * Le stockage est injecté : `@react-native-async-storage/async-storage` dans l'application, un
  * stockage en mémoire dans les tests.
@@ -39,6 +39,32 @@ export interface WeekView {
 /** La clé de stockage d'une semaine : une par lundi. */
 function keyOf(monday: string): string {
   return `semaine:${monday}`;
+}
+
+/**
+ * La dernière lecture-modification-écriture de l'état local, par stockage : la suivante l'attend.
+ * Chaîne distincte de celle de la File d'envoi (`writesByStorage` de `./send-queue`) : l'une écrit
+ * les semaines, l'autre la file.
+ */
+const writesByStorage = new WeakMap<KeyValueStorage, Promise<unknown>>();
+
+/**
+ * Exécute `task` à son tour : après la lecture-modification-écriture précédente de l'état local
+ * de `storage`, et avant la suivante.
+ *
+ * @returns La promesse de `task`.
+ */
+function inTurn<T>(
+  storage: KeyValueStorage,
+  task: () => Promise<T>,
+): Promise<T> {
+  const done = (writesByStorage.get(storage) ?? Promise.resolve()).then(task);
+  // Une écriture qui échoue ne bloque pas les suivantes.
+  writesByStorage.set(
+    storage,
+    done.catch(() => undefined),
+  );
+  return done;
 }
 
 /**
@@ -81,18 +107,33 @@ async function readLocalWeek(
 }
 
 /**
- * Superpose des jours en attente d'envoi aux journées d'une semaine : chaque journée dont un jour
- * en attente porte la date est remplacée par lui ; les jours en attente d'autres semaines n'y
- * changent rien.
+ * Superpose des journées — jours en attente d'envoi, journées rangées dans l'état local — aux
+ * journées d'une semaine : chaque journée dont une journée superposée porte la date est remplacée
+ * par elle ; celles d'autres semaines n'y changent rien.
  */
-function overlay(days: PresenceDay[], pending: PresenceDay[]): PresenceDay[] {
-  const byDate = new Map(pending.map((day) => [day.jour, day]));
+function overlay(days: PresenceDay[], above: PresenceDay[]): PresenceDay[] {
+  const byDate = new Map(above.map((day) => [day.jour, day]));
   return days.map((day) => byDate.get(day.jour) ?? day);
 }
 
 /** Les sept journées vides de la semaine de `monday`, du lundi au dimanche. */
 function emptyWeek(monday: string): PresenceDay[] {
   return weekDates(monday).map(emptyDay);
+}
+
+/**
+ * Les journées de `after` dont l'arrivée ou le départ diffère de la même journée de `before`, deux
+ * lectures des sept journées d'une même semaine, du lundi au dimanche.
+ */
+function changedDays(
+  before: PresenceDay[],
+  after: PresenceDay[],
+): PresenceDay[] {
+  return after.filter(
+    (day, index) =>
+      day.arrivee !== before[index]?.arrivee ||
+      day.depart !== before[index]?.depart,
+  );
 }
 
 /**
@@ -115,6 +156,10 @@ function rebuiltWeek(
 /**
  * Range une journée dans l'état local de sa semaine, à la place de la précédente.
  *
+ * Sa lecture-modification-écriture passe à son tour avec celles des autres `saveDay` et avec
+ * l'écriture finale de {@link loadWeek} sur le même stockage : aucune ne s'intercale dans une
+ * autre.
+ *
  * @param storage - Le stockage clé-valeur.
  * @param day - La journée, de n'importe quel jour de la semaine.
  * @throws {RangeError} si `day.jour` n'est pas une date réelle.
@@ -124,12 +169,10 @@ export async function saveDay(
   day: PresenceDay,
 ): Promise<void> {
   const monday = mondayOf(day.jour);
-  const days = (await readLocalWeek(storage, monday)) ?? emptyWeek(monday);
-  await saveWeek(
-    storage,
-    monday,
-    days.map((saved) => (saved.jour === day.jour ? day : saved)),
-  );
+  await inTurn(storage, async () => {
+    const days = (await readLocalWeek(storage, monday)) ?? emptyWeek(monday);
+    await saveWeek(storage, monday, overlay(days, [day]));
+  });
 }
 
 /**
@@ -154,6 +197,13 @@ export async function saveDay(
  * sans journées (`days: null`) le reste, même si un jour de la semaine entre dans la file pendant
  * le chargement. Si la file ne se lit pas, la vue s'affiche sans superposition plutôt que pas du
  * tout.
+ *
+ * Une journée de l'état local qui a changé depuis sa lecture au début du chargement — un état
+ * local manquant ou illisible comptant comme la semaine vide — y a été écrite entre-temps, par
+ * {@link saveDay} notamment : elle l'emporte sur la réponse du serveur comme sur les jours en
+ * attente, dans la vue comme dans l'état local enregistré. La réponse peut précéder un pointage
+ * déjà envoyé, sorti de la file. La relecture de l'état local et cet enregistrement passent à leur
+ * tour avec les `saveDay` du même stockage : aucun ne s'intercale entre eux.
  *
  * Chaque appel peut arriver après que l'écran est passé à une autre semaine : à l'appelant
  * d'ignorer une vue qui ne correspond plus à la semaine affichée.
@@ -190,15 +240,22 @@ export async function loadWeek(
   // Les journées affichées en dernier par ce chargement.
   let shown: PresenceDay[] | null = null;
   try {
-    const local = (await readLocalWeek(storage, monday)) ?? rebuilt;
+    const before = await readLocalWeek(storage, monday);
+    const local = before ?? rebuilt;
     shown = local && (await withPending(local));
     show({ days: shown, unreachable: false });
-    shown = await withPending(await read(monday));
-    show({ days: shown, unreachable: false });
-    // ponytail: un `saveDay` arrivé entre la dernière lecture de la file et cette écriture y est
-    // recouvert ; la vue le montre tant qu'il attend, et la lecture qui suit son envoi le rend.
-    // Sérialiser les écritures de l'état local si le cas se voit.
-    await saveWeek(storage, monday, shown);
+    const fromServer = await withPending(await read(monday));
+    await inTurn(storage, async () => {
+      const after = (await readLocalWeek(storage, monday)) ?? emptyWeek(monday);
+      // Une journée rangée pendant la lecture l'emporte : la réponse peut précéder un pointage
+      // déjà sorti de la file.
+      shown = overlay(
+        fromServer,
+        changedDays(before ?? emptyWeek(monday), after),
+      );
+      show({ days: shown, unreachable: false });
+      await saveWeek(storage, monday, shown);
+    });
   } catch (error) {
     if (error instanceof TokenRejectedError) throw error;
     const offline = error instanceof ServerUnreachableError;

@@ -1,8 +1,13 @@
 import { emptyDay, type PresenceDay, weekDates } from "@badge-mie/week";
 import { describe, expect, it } from "vitest";
 import { ServerUnreachableError, TokenRejectedError } from "./api";
-import { memoryStorage, storageHolding } from "./memory-storage";
+import {
+  lateReadStorage,
+  memoryStorage,
+  storageHolding,
+} from "./memory-storage";
 import { pressPunch } from "./punch";
+import { createSendQueue } from "./send-queue";
 import {
   type KeyValueStorage,
   loadWeek,
@@ -20,6 +25,8 @@ function weekArrivingAt(monday: string, arrivee: string): PresenceDay[] {
 
 const LOCAL = weekArrivingAt(MONDAY, "08:00");
 const SERVER = weekArrivingAt(MONDAY, "09:00");
+/** Les sept journées vides de la semaine de `MONDAY`. */
+const EMPTY_WEEK = weekDates(MONDAY).map(emptyDay);
 /** Une journée pointée de la semaine de `MONDAY`, le mercredi, distincte de `LOCAL` et `SERVER`. */
 const POINTED: PresenceDay = {
   jour: "2026-11-18",
@@ -289,12 +296,10 @@ describe("saveDay", () => {
     await saveDay(storage, POINTED);
 
     const views = await viewsOf(MONDAY, { storage, read: offline });
-    const empty = weekDates(MONDAY).map((jour) => ({
-      jour,
-      arrivee: null,
-      depart: null,
-    }));
-    expect(views[0]).toEqual({ days: withPointed(empty), unreachable: false });
+    expect(views[0]).toEqual({
+      days: withPointed(EMPTY_WEEK),
+      unreachable: false,
+    });
   });
 
   it("range un samedi dans une semaine rangée à cinq journées par la version d'avant la PR #41, sans en perdre aucune", async () => {
@@ -318,6 +323,40 @@ describe("saveDay", () => {
 
     const views = await viewsOf(MONDAY, { storage, read: offline });
     expect(views[0]).toEqual({ days: withPointed(LOCAL), unreachable: false });
+  });
+
+  it("garde deux journées rangées en même temps dans une semaine, sur un stockage à lecture tardive", async () => {
+    const storage = lateReadStorage();
+
+    await Promise.all([saveDay(storage, SATURDAY), saveDay(storage, POINTED)]);
+
+    const views = await viewsOf(MONDAY, { storage, read: offline });
+    expect(views[0]).toEqual({
+      days: withPointed(withDay(EMPTY_WEEK, SATURDAY)),
+      unreachable: false,
+    });
+  });
+
+  it("range une journée après un rangement que le stockage n'a pas pu garder", async () => {
+    const memory = memoryStorage();
+    let full = true;
+    const storage: KeyValueStorage = {
+      getItem: memory.getItem,
+      setItem: async (key, value) => {
+        if (full) throw new Error("stockage plein");
+        await memory.setItem(key, value);
+      },
+    };
+    await expect(saveDay(storage, SATURDAY)).rejects.toThrow("stockage plein");
+    full = false;
+
+    await saveDay(storage, POINTED);
+
+    const views = await viewsOf(MONDAY, { storage, read: offline });
+    expect(views[0]).toEqual({
+      days: withPointed(EMPTY_WEEK),
+      unreachable: false,
+    });
   });
 });
 
@@ -538,5 +577,93 @@ describe("loadWeek, avec des jours en attente d'envoi", () => {
       { days: LOCAL, unreachable: false },
       { days: SERVER, unreachable: false },
     ]);
+  });
+});
+
+describe("loadWeek, avec un jour rangé pendant le chargement", () => {
+  it("garde dans l'état local et montre un pointage enregistré puis envoyé pendant la lecture, qu'une réponse du serveur qui le précède ne porte pas", async () => {
+    const arrival: PresenceDay = {
+      jour: "2026-11-18",
+      arrivee: "07:45",
+      depart: null,
+    };
+    const storage = memoryStorage();
+    const queue = createSendQueue({ storage, send: async () => {} });
+    let pendingWhenAnswered: PresenceDay[] = [];
+
+    const views = await viewsOf(MONDAY, {
+      storage,
+      // Le serveur répond la semaine telle qu'il la lisait avant l'envoi du pointage.
+      read: async () => {
+        await queue.record(arrival);
+        await queue.flush();
+        pendingWhenAnswered = await queue.pendingDays();
+        return withDay(SERVER, emptyDay(arrival.jour));
+      },
+      pending: queue.pendingDays,
+    });
+
+    const expected = { days: withDay(SERVER, arrival), unreachable: false };
+    expect([
+      pendingWhenAnswered,
+      views.at(-1),
+      (await viewsOf(MONDAY, { storage, read: offline }))[0],
+    ]).toEqual([[], expected, expected]);
+  });
+
+  it.each([
+    ["fini avant la réponse du serveur", true],
+    ["encore en cours à la réponse du serveur", false],
+  ])(
+    "garde dans l'état local et montre un départ rangé pendant la lecture du serveur, %s, sur un stockage à lecture tardive",
+    async (_, finished) => {
+      // Le départ du mercredi, pointé après l'arrivée de `LOCAL` : seule l'heure de départ change.
+      const departure: PresenceDay = {
+        jour: "2026-11-18",
+        arrivee: "08:00",
+        depart: "16:30",
+      };
+      const storage = lateReadStorage();
+      await saveWeek(storage, MONDAY, LOCAL);
+      let saving = Promise.resolve();
+
+      const views = await viewsOf(MONDAY, {
+        storage,
+        read: async () => {
+          saving = saveDay(storage, departure);
+          if (finished) await saving;
+          return SERVER;
+        },
+      });
+      await saving;
+
+      const expected = { days: withDay(SERVER, departure), unreachable: false };
+      expect([
+        views.at(-1),
+        (await viewsOf(MONDAY, { storage, read: offline }))[0],
+      ]).toEqual([expected, expected]);
+    },
+  );
+
+  it("garde dans l'état local la réponse du serveur et un jour rangé pendant son enregistrement, sur un stockage à lecture tardive", async () => {
+    const storage = lateReadStorage();
+    await saveWeek(storage, MONDAY, LOCAL);
+    let saving = Promise.resolve();
+    let viewsShown = 0;
+
+    await loadWeek(
+      MONDAY,
+      { storage, read: async () => SERVER, pending: async () => [] },
+      () => {
+        // La réponse du serveur, la deuxième vue, s'affiche avant de s'enregistrer.
+        if (++viewsShown === 2) saving = saveDay(storage, POINTED);
+      },
+    );
+    await saving;
+
+    expect((await viewsOf(MONDAY, { storage, read: offline }))[0]).toEqual({
+      days: withPointed(SERVER),
+      unreachable: false,
+    });
   });
 });

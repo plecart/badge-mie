@@ -4,8 +4,8 @@
  * de `react-native-android-widget` (`./TodayWidget`).
  *
  * Adaptateur mince, non testé, comme `./token-vault` : il importe des modules natifs. Le même
- * objet `AsyncStorage` que l'écran de la semaine : la File d'envoi sérialise ses écritures par
- * stockage, celles du widget avec celles de l'app.
+ * objet `AsyncStorage` que l'écran de la semaine : la File d'envoi et l'état local des semaines
+ * sérialisent leurs écritures par stockage, celles du widget avec celles de l'app.
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
