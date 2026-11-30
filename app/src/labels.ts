@@ -17,7 +17,7 @@ import {
 import type { PunchAction, Refusal, TimeField } from "./punch";
 
 /** Ce qu'affiche une heure, une durée ou un total encore inconnus. */
-export const MISSING = "—";
+export const MISSING = "-";
 
 /** Le libellé des deux heures d'une journée, sur une carte de l'écran comme sur le widget. */
 export const TIME_LABELS: Record<TimeField, string> = {
@@ -122,7 +122,7 @@ export function editMessage(field: TimeField, time: string | null): string {
  *   deux heures, sa durée en direct aujourd'hui commencé et non terminé, de l'arrivée à `now`
  *   (« 0 h 00 » à l'heure d'arrivée), « 8 h 30 » pour un férié du lundi au vendredi sans aucune
  *   heure ; sinon « en cours » aujourd'hui tant que `now` précède l'arrivée, et pour lui seul
- *   (issue #33, « Arrivée à venir »), un férié compris ; « — » pour tout autre jour qui a une
+ *   (issue #33, « Arrivée à venir »), un férié compris ; « - » pour tout autre jour qui a une
  *   heure sans l'autre ; rien pour un jour sans aucune heure.
  * @throws {RangeError} si `day.jour` n'est pas une date réelle, ou sur `now` ou une heure lue mal
  *   formés, comme {@link dayMinutes}.
@@ -138,7 +138,7 @@ export function durationText(day: PresenceDay, now: string | null): string {
  * Rend le total de la semaine, sur la ligne du total devant {@link WEEK_TARGET_TEXT}.
  *
  * @param minutes - Le total en minutes, `null` tant que la semaine se charge.
- * @returns Le total formaté (« 11 h 42 »), « — » s'il est inconnu.
+ * @returns Le total formaté (« 11 h 42 »), « - » s'il est inconnu.
  */
 export function totalText(minutes: number | null): string {
   return minutes === null ? MISSING : formatDuration(minutes);

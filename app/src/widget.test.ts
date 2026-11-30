@@ -83,7 +83,7 @@ describe("widgetModel — contenu", () => {
     expect(widgetModel(state(ARRIVED, WEDNESDAY_9AM))).toEqual({
       dot: "accent",
       arrival: "08:52",
-      departure: "—",
+      departure: "-",
       button: {
         label: "Badger",
         accessibilityLabel: "Pointer le départ",
@@ -120,8 +120,8 @@ describe("widgetModel — contenu", () => {
   it("montre deux heures vides sur une semaine jamais lue et injoignable, qui se pointe", () => {
     const model = widgetModel(state(UNREACHABLE, WEDNESDAY_9AM));
     expect(model).toMatchObject({
-      arrival: "—",
-      departure: "—",
+      arrival: "-",
+      departure: "-",
       button: {
         label: "Badger",
         accessibilityLabel: "Pointer l'arrivée",
@@ -333,7 +333,7 @@ describe("widgetModel — sans jeton", () => {
     expect(model).toMatchObject({
       dot: "pending",
       arrival: "08:52",
-      departure: "—",
+      departure: "-",
     });
   });
 
@@ -497,7 +497,7 @@ describe("punchAt — pointage", () => {
       widgetModel(state(ARRIVED, WEDNESDAY_08_52_40, { phase })),
     ).toMatchObject({
       arrival: "08:52",
-      departure: "—",
+      departure: "-",
       button: { label: "Départ trop tôt" },
     });
   });

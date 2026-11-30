@@ -92,7 +92,7 @@ function withoutStyles(tree: WidgetNode[]): unknown[] {
 
 /** Le widget, arrivée à 08:52 et départ vide, sous ce bouton. */
 function model(button: WidgetButton): WidgetModel {
-  return { dot: "accent", arrival: "08:52", departure: "—", button };
+  return { dot: "accent", arrival: "08:52", departure: "-", button };
 }
 
 /** Le bouton au repos, qu'un toucher arme. */
@@ -144,7 +144,7 @@ describe("todayWidget — les zones touchables", () => {
     (_, button, clickAction) => {
       expect(touchZones(render(model(button)).light)).toEqual([
         ["Arrivée 08:52", "OPEN_APP"],
-        ["Départ —", "OPEN_APP"],
+        ["Départ -", "OPEN_APP"],
         [button.accessibilityLabel, clickAction],
       ]);
     },
@@ -157,7 +157,7 @@ describe("todayWidget — le chiffre du décompte", () => {
       "ARRIVÉE",
       "08:52",
       "DÉPART",
-      "—",
+      "-",
       "Badger",
     ]);
   });
@@ -167,7 +167,7 @@ describe("todayWidget — le chiffre du décompte", () => {
       "ARRIVÉE",
       "08:52",
       "DÉPART",
-      "—",
+      "-",
       "Confirmer",
       "3",
     ]);

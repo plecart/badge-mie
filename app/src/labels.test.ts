@@ -173,9 +173,9 @@ describe("durationText", () => {
       "0 h 00",
       workday("09:00", null),
     ],
-    ["un jour passé sans départ", null, "—", workday("08:30", null)],
-    ["un jour passé qui n'a qu'un départ", null, "—", workday(null, "17:05")],
-    ["aujourd'hui qui n'a qu'un départ", "18:00", "—", workday(null, "17:05")],
+    ["un jour passé sans départ", null, "-", workday("08:30", null)],
+    ["un jour passé qui n'a qu'un départ", null, "-", workday(null, "17:05")],
+    ["aujourd'hui qui n'a qu'un départ", "18:00", "-", workday(null, "17:05")],
     ["un jour sans aucune heure", null, "", workday(null, null)],
     ["aujourd'hui sans aucune heure", "10:00", "", workday(null, null)],
     [
@@ -193,7 +193,7 @@ describe("durationText", () => {
     [
       "un férié en semaine passé, à la seule arrivée",
       null,
-      "—",
+      "-",
       holiday("09:00", null),
     ],
     [
@@ -238,7 +238,7 @@ describe("totalText", () => {
   it.each([
     [702, "11 h 42"],
     [0, "0 h 00"],
-    [null, "—"],
+    [null, "-"],
   ])("écrit le total de la semaine %j « %s »", (minutes, text) => {
     expect(totalText(minutes)).toBe(text);
   });

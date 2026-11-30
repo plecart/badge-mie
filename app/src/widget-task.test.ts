@@ -161,7 +161,7 @@ describe("runWidgetTask — dessin", () => {
         {
           dot: "accent",
           arrival: "08:52",
-          departure: "—",
+          departure: "-",
           button: {
             label: "Badger",
             accessibilityLabel: "Pointer le départ",
