@@ -206,7 +206,9 @@ export async function saveDay(
  * en attente au moment où la vue s'affiche l'emportent sur elle, la File d'envoi écrivant un jour
  * dans la file avant de le ranger dans l'état local. La relecture de l'état local, cette vue et
  * son enregistrement passent à leur tour avec les `saveDay` du même stockage : aucun ne
- * s'intercale entre eux.
+ * s'intercale entre eux. Une journée revenue à sa valeur du début avant la réponse du serveur — un
+ * aller-retour de pointages, chacun déjà envoyé — ne se voit pas changée : la réponse, si elle
+ * précède le dernier envoi, l'emporte jusqu'au chargement suivant.
  *
  * Chaque appel peut arriver après que l'écran est passé à une autre semaine : à l'appelant
  * d'ignorer une vue qui ne correspond plus à la semaine affichée.
