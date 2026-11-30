@@ -82,3 +82,22 @@ context7 a rendu « Monthly quota exceeded » le 2026-11-18 ; les points de bibl
   hors périmètre : les heures sont fixes.
 - **§§ répercutés.** Corps de #1 : « Solution », « User Stories » (section « Rappels »,
   story 56), « Hors périmètre » et « Journal de spec ».
+
+### 2026-11-30 — « Navigation » : les flèches de l'en-tête disparaissent, le glissement reste seul
+
+**Décideur :** le mainteneur · **Session :** `contradiction`
+
+- **Contradiction.** Le PRD disait « Deux flèches font passer d'une semaine à l'autre » (§ Solution),
+  « je veux une flèche « Semaine précédente » » et « une flèche « Semaine suivante » » (stories 30
+  et 31), « flèches précédente / suivante, et glissement horizontal » (« Navigation ») et « en-tête
+  avec flèches » (module « Écrans »). Le mainteneur veut retirer les flèches et ne garder que le
+  glissement horizontal, ajouté le 2026-11-24.
+- **Options.** (1a) Garder les flèches. (1b) Les garder, plus discrètes, à côté du titre : un
+  en-tête allégé, le PRD inchangé. (2) Amender le PRD.
+- **Retenu : (2).** Pour qui ne peut pas glisser (TalkBack, critère WCAG 2.5.1 sur les gestes du
+  pointeur), l'écran expose deux actions d'accessibilité invisibles, « Semaine précédente » et
+  « Semaine suivante ». « Revenir à cette semaine » seul ne permet pas de remonter vers une semaine
+  passée.
+- **§§ répercutés.** Corps de #1 : « Solution », stories 30 et 31, module « Écrans »,
+  « Navigation », note du prototype dans « Notes complémentaires » et « Journal de spec ». À
+  propager : #42 (critères et README), plan QA #8 (C14, C16).
