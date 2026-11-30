@@ -13,7 +13,7 @@ import {
   memoryStorage,
   storageHolding,
 } from "./memory-storage";
-import { createSendQueue } from "./send-queue";
+import { createSendQueue, justEmptied } from "./send-queue";
 import { type KeyValueStorage, loadWeek, type WeekView } from "./week-store";
 
 /** Une journée pointée, le lundi. */
@@ -447,5 +447,27 @@ describe("lecture de la file d'envoi", () => {
     const text = JSON.stringify({ [MONDAY_DAY.jour]: MONDAY_DAY, ...entry });
 
     expect(await queueReading(text).pendingDays()).toEqual([MONDAY_DAY]);
+  });
+});
+
+describe("justEmptied", () => {
+  it.each([
+    [1, 0],
+    [3, 0],
+  ])(
+    "dit vidée la file passée de %i jour(s) en attente à %i",
+    (previous, count) => {
+      expect(justEmptied(previous, count)).toBe(true);
+    },
+  );
+
+  it.each([
+    ["vide à l'ouverture", null, 0],
+    ["dont le compte n'est pas encore lu", null, null],
+    ["restée vide", 0, 0],
+    ["qui se remplit", 0, 1],
+    ["qui se vide en partie", 2, 1],
+  ])("ne dit pas vidée une file %s", (_, previous, count) => {
+    expect(justEmptied(previous, count)).toBe(false);
   });
 });

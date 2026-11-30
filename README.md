@@ -11,15 +11,16 @@ compte, et le minimum de pièces mobiles.
 ## Ce que fait l'application
 
 - **La semaine en cours sur un écran**, du lundi au dimanche : pour chaque jour, l'arrivée, le
-  départ et la durée ; le total d'heures en haut, et deux flèches pour changer de semaine. Le
-  samedi, le dimanche et les jours fériés sont grisés, mais on peut y pointer ; un férié non
-  pointé du lundi au vendredi compte 8 h 30.
+  départ et la durée, en vert dès 8 h 30 pointées ; en haut, le total d'heures sur l'objectif de
+  42 h 30, et deux flèches pour changer de semaine. La journée en cours compte en direct : sa
+  durée et le total avancent à chaque minute. Le samedi, le dimanche et les jours fériés sont
+  grisés, mais on peut y pointer ; un férié non pointé du lundi au vendredi compte 8 h 30.
 - **Pointer d'un geste** : un seul bouton, à maintenir environ une demi-seconde, qui pointe l'arrivée
   puis le départ. « Annuler » reste visible cinq secondes.
 - **Corriger à la main** n'importe quelle heure, avec le sélecteur natif d'Android.
 - **Hors ligne d'abord** : l'heure enregistrée est celle du geste, gardée sur le téléphone puis
-  envoyée dès que le réseau revient. Un indicateur dit si tout est « Enregistré » ou combien de
-  pointages sont « En attente d'envoi ».
+  envoyée dès que le réseau revient. En haut à droite, un indicateur dit combien de jours sont
+  « En attente d'envoi », et « Enregistré » apparaît quelques secondes quand le dernier est parti.
 - **Pas de compte** : un jeton, saisi une fois au premier lancement et gardé dans le stockage
   sécurisé du téléphone.
 - **Un widget d'écran d'accueil** de 2×2 cases, qui s'étire ou se réduit en hauteur jusqu'à une

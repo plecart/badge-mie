@@ -3,20 +3,45 @@
  * qu'il compte — sa durée, ou le crédit d'un férié (`durationText`) — (issue #3, « Décisions »,
  * point 7). Une heure se touche pour la corriger quand le jour se corrige (issue #4, critères
  * « Écran »). Un jour non travaillé a sa carte grisée ; celle d'aujourd'hui reste mise en évidence
- * (ADR-0001, « Propositions UX »).
+ * (ADR-0001, « Propositions UX »). Une durée qui atteint la journée de travail s'écrit en vert
+ * d'accent, et celle d'aujourd'hui en cours avance en direct en sautillant (issue #33).
  */
 
-import type { PresenceDay, WeekDay } from "@badge-mie/week";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  isLive,
+  type PresenceDay,
+  reachesWorkday,
+  type WeekDay,
+} from "@badge-mie/week";
+import { useEffect } from "react";
+import {
+  Animated,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  Text,
+  type TextStyle,
+  useAnimatedValue,
+  View,
+} from "react-native";
 import { durationText, editHint, MISSING, TIME_LABELS } from "./labels";
 import type { TimeField } from "./punch";
 import { FONTS, type Palette, SLOT_LABEL, SLOT_TIME } from "./theme";
+import { useReduceMotion } from "./use-reduce-motion";
 
 /** Les deux heures d'une carte, dans l'ordre d'affichage. */
 const TIME_FIELDS: readonly TimeField[] = ["arrivee", "depart"];
 
 /** L'opacité des cases d'un jour futur. */
 const FUTURE_OPACITY = 0.45;
+
+/**
+ * Le sautillement de la durée en direct (issue #33, décision « Animation ») : le chiffre monte de
+ * {@link HOP_HEIGHT} points puis redescend, en {@link HOP_MS}, toutes les {@link HOP_EVERY_MS}.
+ */
+const HOP_HEIGHT = 3;
+const HOP_MS = 300;
+const HOP_EVERY_MS = 4000;
 
 /**
  * Le fond d'une carte : l'accent doux pour aujourd'hui, même non travaillé ; la surface atténuée
@@ -32,21 +57,34 @@ function cardBackground(day: WeekDay, palette: Palette): string {
 /**
  * @param name - Le jour abrégé, « Lun. » à « Dim. ».
  * @param presence - La journée lue, ou `undefined` tant que rien n'est arrivé.
+ * @param now - L'heure courante `HH:MM` pour la carte d'aujourd'hui, `null` pour toute autre.
  * @param onEdit - Ouvre la correction d'une heure ; `undefined` si le jour ne se corrige pas.
  */
 export function DayCard({
   day,
   name,
   presence,
+  now,
   onEdit,
   palette,
 }: {
   day: WeekDay;
   name: string | undefined;
   presence: PresenceDay | undefined;
+  now: string | null;
   onEdit: ((field: TimeField) => void) | undefined;
   palette: Palette;
 }) {
+  // Le vert d'accent pour une journée atteinte, la couleur du texte en dessous (issue #33).
+  const durationStyle = [
+    styles.duration,
+    {
+      color:
+        presence && reachesWorkday(presence, now ?? undefined)
+          ? palette.accent
+          : palette.fg,
+    },
+  ];
   return (
     <View
       style={[
@@ -78,10 +116,55 @@ export function DayCard({
           palette={palette}
         />
       ))}
-      <Text style={[styles.duration, { color: palette.muted }]}>
-        {presence && durationText(presence, day.isToday)}
-      </Text>
+      {presence && now !== null && isLive(presence, now) ? (
+        <LiveDuration style={durationStyle}>
+          {durationText(presence, now)}
+        </LiveDuration>
+      ) : (
+        <Text style={durationStyle}>
+          {presence && durationText(presence, now)}
+        </Text>
+      )}
     </View>
+  );
+}
+
+/**
+ * La durée en direct d'aujourd'hui, qui sautille toutes les {@link HOP_EVERY_MS} : elle avance à
+ * chaque minute, et le dit. Le sautillement s'arrête au démontage — départ pointé, minuit passé —
+ * et quand Android demande de supprimer les animations ; la durée avance alors sans bouger.
+ */
+function LiveDuration({
+  style,
+  children,
+}: {
+  style: StyleProp<TextStyle>;
+  children: string;
+}) {
+  const reduceMotion = useReduceMotion();
+  const offset = useAnimatedValue(0);
+  useEffect(() => {
+    // Un sautillement coupé en l'air retombe.
+    offset.setValue(0);
+    if (reduceMotion) return;
+    const hop = { duration: HOP_MS / 2, useNativeDriver: true };
+    const hopping = Animated.loop(
+      Animated.sequence([
+        Animated.timing(offset, {
+          ...hop,
+          toValue: -HOP_HEIGHT,
+          delay: HOP_EVERY_MS - HOP_MS,
+        }),
+        Animated.timing(offset, { ...hop, toValue: 0 }),
+      ]),
+    );
+    hopping.start();
+    return () => hopping.stop();
+  }, [reduceMotion, offset]);
+  return (
+    <Animated.Text style={[style, { transform: [{ translateY: offset }] }]}>
+      {children}
+    </Animated.Text>
   );
 }
 
