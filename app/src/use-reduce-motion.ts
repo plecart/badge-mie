@@ -22,16 +22,27 @@ import { AccessibilityInfo } from "react-native";
 export function useReduceMotion(): boolean {
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => {
+    // Faux dès qu'un changement est arrivé ou que le hook est démonté : la lecture initiale,
+    // résolue plus tard, n'écrase alors pas une valeur plus récente.
+    let initialReadCounts = true;
     AccessibilityInfo.isReduceMotionEnabled().then(
-      setReduceMotion,
+      (enabled) => {
+        if (initialReadCounts) setReduceMotion(enabled);
+      },
       // Sans le module natif, rien n'est lu : les animations restent permises.
       () => undefined,
     );
     const subscription = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
-      setReduceMotion,
+      (enabled) => {
+        initialReadCounts = false;
+        setReduceMotion(enabled);
+      },
     );
-    return () => subscription.remove();
+    return () => {
+      initialReadCounts = false;
+      subscription.remove();
+    };
   }, []);
   return reduceMotion;
 }
