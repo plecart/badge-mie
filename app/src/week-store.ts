@@ -200,10 +200,13 @@ export async function saveDay(
  *
  * Une journée de l'état local qui a changé depuis sa lecture au début du chargement — un état
  * local manquant ou illisible comptant comme la semaine vide — y a été écrite entre-temps, par
- * {@link saveDay} notamment : elle l'emporte sur la réponse du serveur comme sur les jours en
- * attente, dans la vue comme dans l'état local enregistré. La réponse peut précéder un pointage
- * déjà envoyé, sorti de la file. La relecture de l'état local et cet enregistrement passent à leur
- * tour avec les `saveDay` du même stockage : aucun ne s'intercale entre eux.
+ * {@link saveDay} notamment. Dans la vue de la réponse du serveur comme dans l'état local
+ * enregistré, elle l'emporte sur cette réponse, qui peut précéder un pointage déjà envoyé, sorti
+ * de la file, et sur les jours en attente au début du chargement, plus anciens qu'elle ; les jours
+ * en attente au moment où la vue s'affiche l'emportent sur elle, la File d'envoi écrivant un jour
+ * dans la file avant de le ranger dans l'état local. La relecture de l'état local, cette vue et
+ * son enregistrement passent à leur tour avec les `saveDay` du même stockage : aucun ne
+ * s'intercale entre eux.
  *
  * Chaque appel peut arriver après que l'écran est passé à une autre semaine : à l'appelant
  * d'ignorer une vue qui ne correspond plus à la semaine affichée.
@@ -244,15 +247,14 @@ export async function loadWeek(
     const local = before ?? rebuilt;
     shown = local && (await withPending(local));
     show({ days: shown, unreachable: false });
-    const fromServer = await withPending(await read(monday));
+    const fromServer = overlay(await read(monday), atStart);
     await inTurn(storage, async () => {
       const after = (await readLocalWeek(storage, monday)) ?? emptyWeek(monday);
-      // Une journée rangée pendant la lecture l'emporte : la réponse peut précéder un pointage
-      // déjà sorti de la file.
-      shown = overlay(
-        fromServer,
-        changedDays(before ?? emptyWeek(monday), after),
-      );
+      // Une journée rangée pendant la lecture l'emporte sur la réponse, qui peut précéder un
+      // pointage déjà sorti de la file, et sur les jours en attente au début, plus anciens ; la
+      // file d'à présent l'emporte sur elle, `record` l'écrivant avant l'état local.
+      const changed = changedDays(before ?? emptyWeek(monday), after);
+      shown = overlay(overlay(fromServer, changed), await pendingNow());
       show({ days: shown, unreachable: false });
       await saveWeek(storage, monday, shown);
     });
