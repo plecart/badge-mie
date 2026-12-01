@@ -13,7 +13,10 @@
  * `CMAKE_OBJECT_PATH_MAX` fait raccourcir par CMake, en le remplaçant par une empreinte, tout
  * chemin d'objet qui dépasse la limite (doc du CMake 3.22.1 du SDK,
  * `Help/variable/CMAKE_OBJECT_PATH_MAX.rst`). À 250, un objet tient sous les 260 d'un fichier, et
- * son dossier sous les 248. Le plugin Gradle de React Native ajoute ses propres arguments à la même
+ * son dossier sous les 248, tant que la racine du dépôt reste courte : mesuré le 2026-11-30, un objet
+ * de `react-native-safe-area-context` dépasse 260 depuis une racine de 69 caractères (ligne
+ * `run local` de `.claude/pipeline.config.md`).
+ * Le plugin Gradle de React Native ajoute ses propres arguments à la même
  * liste, `defaultConfig.externalNativeBuild.cmake.arguments` (`NdkConfiguratorUtils.kt`).
  */
 
