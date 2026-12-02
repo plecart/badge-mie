@@ -87,10 +87,11 @@ describe("typescript-eslint n'accepte pas encore la majeure suivante de typescri
 // plage admet le `tar` installé — l'override se retire alors, avec ce test.
 describe("@mapbox/node-pre-gyp n'admet pas encore le tar que l'override installe", () => {
   it("sa plage exclut la version de tar du verrou", () => {
-    const range = lock["node_modules/@mapbox/node-pre-gyp"].dependencies!.tar;
-    expect(semver.satisfies(lock["node_modules/tar"].version, range)).toBe(
-      false,
-    );
+    const parent = "node_modules/@mapbox/node-pre-gyp";
+    const range = lock[parent].dependencies!.tar;
+    const { version } =
+      lock[`${parent}/node_modules/tar`] ?? lock["node_modules/tar"];
+    expect(semver.satisfies(version, range)).toBe(false);
   });
 });
 
