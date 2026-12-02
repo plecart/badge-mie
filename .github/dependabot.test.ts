@@ -5,7 +5,11 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 /** Une entrée `packages` de `package-lock.json`. */
-type Lock = { version: string; peerDependencies?: Record<string, string> };
+type Lock = {
+  version: string;
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+};
 
 /** Les champs lus ici, dans un `package.json`, `package-lock.json` ou `dependabot.yml`. */
 type Loaded = {
@@ -72,6 +76,21 @@ describe("typescript-eslint n'accepte pas encore la majeure suivante de typescri
     const peer =
       lock["node_modules/typescript-eslint"].peerDependencies!.typescript;
     expect(semver.satisfies(next, peer)).toBe(false);
+  });
+});
+
+// Exception hors Dependabot : `overrides` du `package.json` racine force `tar` ≥ 8.0.2 sous
+// `@mapbox/node-pre-gyp` (chaîne de dev `neon` → `@neon/config-runtime` → `@vercel/nft`), dont la
+// plage `^7.4.0` (2.0.3, la dernière au 2026-12-02) exclut le correctif des avis high de `tar`
+// publiés les 2026-12-01 et 02. `node-pre-gyp` ne charge `tar` que dans ses commandes `install`,
+// `package` et `testpackage`, que `@vercel/nft` n'appelle pas. Réexamen : ce test rougit quand la
+// plage admet le `tar` installé — l'override se retire alors, avec ce test.
+describe("@mapbox/node-pre-gyp n'admet pas encore le tar que l'override installe", () => {
+  it("sa plage exclut la version de tar du verrou", () => {
+    const range = lock["node_modules/@mapbox/node-pre-gyp"].dependencies!.tar;
+    expect(semver.satisfies(lock["node_modules/tar"].version, range)).toBe(
+      false,
+    );
   });
 });
 

@@ -21,6 +21,11 @@
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
+  "overrides": {
+    "@mapbox/node-pre-gyp": {
+      "tar": "^8.0.2"
+    }
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.15.0",
