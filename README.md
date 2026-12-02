@@ -1,4 +1,4 @@
-<img src="app/assets/icon.svg" alt="Icône de Badge Mie" width="96" align="right">
+![Badge Mie, la semaine en cours et le widget de pointage](docs/banniere.png)
 
 # Badge Mie
 
