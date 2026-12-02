@@ -82,16 +82,16 @@ describe("typescript-eslint n'accepte pas encore la majeure suivante de typescri
 // Exception hors Dependabot : `overrides` du `package.json` racine force `tar` ≥ 8.0.2 sous
 // `@mapbox/node-pre-gyp` (chaîne de dev `neon` → `@neon/config-runtime` → `@vercel/nft`), dont la
 // plage `^7.4.0` (2.0.3, la dernière au 2026-12-02) exclut le correctif des avis high de `tar`
-// publiés les 2026-12-01 et 02. `node-pre-gyp` ne charge `tar` que dans ses commandes `install`,
-// `package` et `testpackage`, que `@vercel/nft` n'appelle pas. Réexamen : ce test rougit quand la
-// plage admet le `tar` installé — l'override se retire alors, avec ce test.
-describe("@mapbox/node-pre-gyp n'admet pas encore le tar que l'override installe", () => {
-  it("sa plage exclut la version de tar du verrou", () => {
-    const parent = "node_modules/@mapbox/node-pre-gyp";
-    const range = lock[parent].dependencies!.tar;
-    const { version } =
-      lock[`${parent}/node_modules/tar`] ?? lock["node_modules/tar"];
-    expect(semver.satisfies(version, range)).toBe(false);
+// publiés les 2026-12-01 et 02. `node-pre-gyp` ne charge `tar` que par ses commandes `install`,
+// `package` et `testpackage` (et `usage()`, qui les charge toutes), que `@vercel/nft` n'appelle
+// pas. npm 11.8 n'applique l'override qu'à un verrou neuf : une re-résolution de `tar`
+// (`npm update`, montée de `neon`) le ramène en 7.x, et c'est la porte Audit qui rougit — l'entrée
+// `tar` du verrou se reprend alors d'un verrou neuf. Réexamen : ce test rougit quand la plage amont
+// admet un `tar` corrigé — l'override se retire alors, avec ce test.
+describe("@mapbox/node-pre-gyp n'admet pas encore de tar corrigé", () => {
+  it("sa plage exclut tar ≥ 8.0.2", () => {
+    const range = lock["node_modules/@mapbox/node-pre-gyp"].dependencies!.tar;
+    expect(semver.intersects(range, ">=8.0.2")).toBe(false);
   });
 });
 
