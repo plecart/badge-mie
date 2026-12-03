@@ -175,6 +175,9 @@ export function durationText(day: PresenceDay, now?: string): string {
   return now !== undefined && day.depart === null ? "en cours" : MISSING;
 }
 
+/** Le nom de la durée d'une carte pour TalkBack, dans sa lecture incomplète comme en chargement. */
+export const DURATION_LABEL = "Durée";
+
 /**
  * Rend ce que TalkBack lit de la durée d'une carte à la place de ce qu'elle affiche.
  *
@@ -183,7 +186,7 @@ export function durationText(day: PresenceDay, now?: string): string {
  *   ou rien —, que TalkBack lit telle qu'elle s'affiche.
  */
 export function durationSpoken(shown: string): string | undefined {
-  return shown === MISSING ? "Durée incomplète" : undefined;
+  return shown === MISSING ? `${DURATION_LABEL} incomplète` : undefined;
 }
 
 /**
