@@ -248,9 +248,13 @@ describe("totalText", () => {
   it.each([
     [702, "11 h 42"],
     [0, "0 h 00"],
-    [null, "-"],
+    [null, "- h --"],
   ])("écrit le total de la semaine %j « %s »", (minutes, text) => {
     expect(totalText(minutes)).toBe(text);
+  });
+
+  it("tient la place de « 0 h 00 » tant que la semaine se charge, sans saut au chargement", () => {
+    expect(totalText(null)).toHaveLength(totalText(0).length);
   });
 });
 
@@ -279,7 +283,12 @@ describe("la lecture sous TalkBack d'une valeur encore inconnue", () => {
     ["l'arrivée d'une carte", "-", "Arrivée non pointée", timeSlot("arrivee")],
     ["le départ d'une carte", "-", "Départ non pointé", timeSlot("depart")],
     ["la durée d'une carte", "-", "Durée incomplète", durationSpoken],
-    ["la ligne du total", "-", "Total en chargement / 42 h 30", totalSpoken],
+    [
+      "la ligne du total",
+      "- h --",
+      "Total en chargement / 42 h 30",
+      totalSpoken,
+    ],
     ["l'arrivée du widget", "-", "Arrivée non pointée", timeSlot("arrivee")],
     ["le départ du widget", "-", "Départ non pointé", timeSlot("depart")],
   ])("%s, qui affiche « %s », se lit « %s »", (_, shown, phrase, spoken) => {

@@ -212,13 +212,19 @@ export function weekHeaderLabel(monday: string, isCurrent: boolean): string {
 }
 
 /**
+ * Le total d'une semaine qui se charge : la forme de « 0 h 00 », un « - » par chiffre, pour que la
+ * ligne du total ne saute pas quand le total arrive (arrêt visuel de #42, 2026-12-03).
+ */
+const LOADING_TOTAL = `${MISSING} h ${MISSING}${MISSING}`;
+
+/**
  * Rend le total de la semaine, sur la ligne du total devant {@link WEEK_TARGET_TEXT}.
  *
  * @param minutes - Le total en minutes, `null` tant que la semaine se charge.
- * @returns Le total formaté (« 11 h 42 »), « - » s'il est inconnu.
+ * @returns Le total formaté (« 11 h 42 »), {@link LOADING_TOTAL} (« - h -- ») s'il est inconnu.
  */
 export function totalText(minutes: number | null): string {
-  return minutes === null ? MISSING : formatDuration(minutes);
+  return minutes === null ? LOADING_TOTAL : formatDuration(minutes);
 }
 
 /**
@@ -233,11 +239,11 @@ export const WEEK_TARGET_TEXT = `/ ${formatDuration(WEEK_TARGET_MINUTES)}`;
  * rôle (`TextAttributes.h` de React Native, 0.88.1, lu le 2026-12-03).
  *
  * @param shown - Ce qu'affiche le total, {@link totalText}.
- * @returns « Total en chargement / 42 h 30 » pour {@link MISSING} ; `undefined` sinon, la ligne se
- *   lisant telle qu'elle s'affiche.
+ * @returns « Total en chargement / 42 h 30 » pour {@link LOADING_TOTAL} ; `undefined` sinon, la
+ *   ligne se lisant telle qu'elle s'affiche.
  */
 export function totalSpoken(shown: string): string | undefined {
-  return shown === MISSING
+  return shown === LOADING_TOTAL
     ? `Total en chargement ${WEEK_TARGET_TEXT}`
     : undefined;
 }
