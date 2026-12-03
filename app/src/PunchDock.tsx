@@ -1,7 +1,6 @@
 /**
- * La bande du bas de l'écran de la semaine : la barre du dernier geste, le bouton du bas, puis la
- * date du jour et l'heure courante (issue #4, décision 1). Elle affiche ce qu'on lui passe, sans
- * rien décider ; le bouton du bas agit au toucher, ou, actif et à appui maintenu, par
+ * La bande du bas de l'écran de la semaine : la barre du dernier geste, puis le bouton du bas
+ * (issue #4, décision 1 ; issue #47). Elle affiche ce qu'on lui passe, sans rien décider ; le bouton du bas agit au toucher, ou, actif et à appui maintenu, par
  * `./HoldButton`, grisé ou non.
  */
 

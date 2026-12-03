@@ -193,8 +193,9 @@ fichier a la base entière. Écartée sans appel.
 **Tranché le 2026-11-18 par le prototype** (https://claude.ai/artifact/NwrBfuBW1u2KnpdxjGnRae, page
 privée) : on retient la variante **« Pouce »**. Elle affiche les 7 jours en cartes (jour, arrivée,
 départ, durée), avec le jour courant mis en évidence. Un seul bouton contextuel est fixé en bas,
-sans ligne de date ni d'heure courante sous lui (retirée le 2026-11-26, issue #47). La variante prototypée affiche aussi le total de la
-semaine et les flèches de navigation entre semaines ; ces deux éléments restent à confirmer au PRD.
+sans ligne de date ni d'heure courante sous lui (retrait décidé le 2026-11-26, issue #47). La
+variante prototypée affiche aussi le total de la semaine et les flèches de navigation entre
+semaines ; ces deux éléments restent à confirmer au PRD.
 Les variantes écartées sont « Journée » (horloge en grand, semaine en tableau compact) et
 « Ligne » (pointage dans la carte du jour, sans bouton global).
 
