@@ -27,12 +27,7 @@
  */
 
 import { addWeeks } from "@badge-mie/week";
-import {
-  type ReactNode,
-  useEffectEvent,
-  useLayoutEffect,
-  useState,
-} from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -94,13 +89,10 @@ export function WeekPager({
   // changement de semaine sans glissement.
   useLayoutEffect(() => offset.setValue(rest), [offset, rest, monday]);
 
-  // Lus au geste, sans recréer `PanResponder`, dont l'état du geste vit dans sa clôture : la
-  // fonction de `useEffectEvent` appelle toujours son dernier rappel, hors d'un rendu
-  // (`mountEvent` et `updateEvent` de `ReactFabric-dev.js`, react-native 0.88.1, lu le 2026-12-03).
-  const follow = useEffectEvent((dx: number) => {
+  function follow(dx: number) {
     if (!reduceMotion) offset.setValue(rest + dx);
-  });
-  const release = useEffectEvent((gesture: { dx: number; vx: number }) => {
+  }
+  function release(gesture: { dx: number; vx: number }) {
     const step = swipeStep(gesture, width);
     // La semaine où mène le geste se fige au lâcher, sur `monday`, celle qu'on voit.
     const arrive = (to: WeekStep) =>
@@ -126,16 +118,27 @@ export function WeekPager({
       setShift((count) => count + step);
       arrive(step);
     });
+  }
+
+  // Le geste appelle `follow` et `release` du dernier rendu validé, sans recréer `PanResponder`,
+  // dont l'état du geste vit dans sa clôture. React réserve `useEffectEvent` aux effets, et tient un
+  // rappel lu hors d'un rendu par une référence écrite dans un effet, ici de mise en page, qui suit
+  // chaque validation de façon synchrone (caveats de `useEffectEvent.md` ; « Write refs from
+  // useEffect, read them in event handlers » de `useRef.md` ; « fires synchronously » de
+  // `useLayoutEffect.md` ; react.dev, lus le 2026-12-03).
+  const handlers = useRef({ follow, release });
+  useLayoutEffect(() => {
+    handlers.current = { follow, release };
   });
   const [responder] = useState(() =>
     PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, gesture) =>
         capturesSwipe(gesture),
-      onPanResponderMove: (_, gesture) => follow(gesture.dx),
-      onPanResponderRelease: (_, gesture) => release(gesture),
+      onPanResponderMove: (_, gesture) => handlers.current.follow(gesture.dx),
+      onPanResponderRelease: (_, gesture) => handlers.current.release(gesture),
       onPanResponderTerminationRequest: () => false,
       // Repris malgré tout par Android, le geste revient en place, comme un geste nul.
-      onPanResponderTerminate: () => release({ dx: 0, vx: 0 }),
+      onPanResponderTerminate: () => handlers.current.release({ dx: 0, vx: 0 }),
     }),
   );
 

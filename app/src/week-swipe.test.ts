@@ -3,6 +3,8 @@ import {
   arrivalMonday,
   capturesSwipe,
   swipeStep,
+  WEEK_ACTIONS,
+  weekActionStep,
   type WeekStep,
 } from "./week-swipe";
 
@@ -124,4 +126,15 @@ describe("arrivalMonday", () => {
       expect(arrivalMonday(released, step, displayed)).toBe(displayed);
     },
   );
+});
+
+describe("weekActionStep", () => {
+  it("change de semaine dans le sens que lit chaque action de l'en-tête", () => {
+    expect(
+      WEEK_ACTIONS.map(({ name, label }) => [label, weekActionStep(name)]),
+    ).toEqual([
+      ["Semaine précédente", -1],
+      ["Semaine suivante", 1],
+    ]);
+  });
 });

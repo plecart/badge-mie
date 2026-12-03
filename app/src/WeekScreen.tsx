@@ -37,7 +37,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { readWeek, TokenRejectedError, writeDay } from "./api";
-import { followCurrentWeek } from "./current-week";
+import { followCurrentWeek, isCurrentWeek } from "./current-week";
 import { DayCard } from "./DayCard";
 import {
   currentWeekMark,
@@ -58,7 +58,7 @@ import { useGestures } from "./use-gestures";
 import { useReduceMotion } from "./use-reduce-motion";
 import { refreshWidget } from "./widget-handler";
 import { loadWeek, type WeekView } from "./week-store";
-import type { WeekStep } from "./week-swipe";
+import { WEEK_ACTIONS, weekActionStep, type WeekStep } from "./week-swipe";
 import { WeekPager } from "./WeekPager";
 
 /** Les jours abrégés des sept cartes, du lundi au dimanche. */
@@ -70,17 +70,6 @@ const DAY_NAMES = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
  * voisine entre vide, sans préchargement »).
  */
 const NOT_LOADED: WeekView = { days: null, unreachable: false };
-
-/**
- * Les actions d'accessibilité de l'en-tête, qui changent de semaine comme le glissement du même
- * sens, sans élément visible (issue #42, WCAG 2.5.1). Android ne remet à `onAccessibilityAction`
- * que les actions déclarées (`performAccessibilityAction` de `ReactAccessibilityDelegate.kt`,
- * react-native 0.88.1, lu le 2026-12-03).
- */
-const WEEK_ACTIONS = [
-  { name: "previous", label: "Semaine précédente" },
-  { name: "next", label: "Semaine suivante" },
-];
 
 /** Le corps du sur-titre de l'en-tête, et son espacement de 0,08em. */
 const OVERLINE_SIZE = 11;
@@ -205,7 +194,7 @@ export function WeekScreen({
 
   // Tant qu'elle n'a rien affiché, la semaine se charge.
   const view = loaded?.monday === monday ? loaded.view : NOT_LOADED;
-  const isCurrent = monday === currentMonday;
+  const isCurrent = isCurrentWeek(monday, currentMonday);
   const gestures = useGestures({
     queue,
     view,
@@ -226,7 +215,7 @@ export function WeekScreen({
           <WeekPage
             monday={page}
             view={page === monday ? view : NOT_LOADED}
-            isCurrent={page === currentMonday}
+            isCurrent={isCurrentWeek(page, currentMonday)}
             clock={clock}
             pending={pending}
             onEdit={gestures.edit}
@@ -308,7 +297,7 @@ function WeekPage({
         accessibilityLabel={weekHeaderLabel(monday, isCurrent)}
         accessibilityActions={WEEK_ACTIONS}
         onAccessibilityAction={({ nativeEvent }) =>
-          onStep(nativeEvent.actionName === "next" ? 1 : -1)
+          onStep(weekActionStep(nativeEvent.actionName))
         }
       >
         <Text style={[styles.overline, { color: palette.muted }]}>
