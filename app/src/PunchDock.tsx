@@ -2,12 +2,12 @@
  * La bande du bas de l'écran de la semaine : la barre du dernier geste, puis le bouton du bas
  * (issue #4, décision 1 ; issue #47). Elle affiche ce qu'on lui passe, sans rien décider ; le
  * bouton du bas agit au toucher, ou, actif et à appui maintenu, par `./HoldButton`, grisé ou non.
- * Quand il passe du bouton de pointage à « Revenir à cette semaine », ou l'inverse, l'ancien
- * s'efface puis le nouveau paraît (arrêt visuel de #42, 2026-12-03), sans mouvement quand Android
- * demande de supprimer les animations.
+ * Quand il passe du bouton de pointage à « Revenir à cette semaine », ou l'inverse, l'un se fond
+ * dans l'autre (arrêt visuel de #42, 2026-12-03), sans mouvement quand Android demande de supprimer
+ * les animations.
  */
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import {
   Animated,
   Pressable,
@@ -25,11 +25,12 @@ import { useReduceMotion } from "./use-reduce-motion";
 const TOUCH_HEIGHT = 48;
 
 /**
- * La durée de chaque temps du fondu du bouton du bas : l'ancien s'efface, puis le nouveau paraît.
- * Jamais les deux à la fois : mêlés, un bouton plein et un bouton clair perdent le contraste de
- * leur libellé à mi-chemin (ADR-0002, « Le libellé ne se mélange pas »).
+ * La durée du fondu enchaîné du bouton du bas, choisi par le mainteneur à l'arrêt visuel de #42
+ * plutôt qu'un effacement suivi d'une apparition. Mêlés, un bouton plein et un bouton clair
+ * baissent le contraste de leurs libellés à mi-chemin (mesuré sur le widget, ADR-0002, « Le libellé
+ * ne se mélange pas ») : la durée reste brève pour que ce creux ne se lise pas.
  */
-const FADE_STEP_MS = 100;
+const CROSSFADE_MS = 200;
 
 /**
  * Le bouton du bas : `primary` pour le bouton de pointage, `secondary` pour « Revenir à cette
@@ -100,10 +101,11 @@ export function PunchDock({
 }
 
 /**
- * Le bouton du bas, qui change de genre en deux temps : à un changement de `variant`, l'ancien
- * bouton, figé et sans toucher, s'efface en {@link FADE_STEP_MS}, puis le nouveau paraît en autant.
- * Un changement dans le même genre — « Pointer l'arrivée » puis « Pointer le départ » — s'affiche
- * aussitôt ; un retour au genre affiché pendant l'effacement l'interrompt et le fait reparaître.
+ * Le bouton du bas, qui change de genre en fondu enchaîné : à un changement de `variant`, le
+ * nouveau bouton paraît en {@link CROSSFADE_MS} sous l'ancien, qui s'efface en même temps, figé,
+ * sans toucher et caché à TalkBack ; le nouveau agit dès le changement. Un changement dans le même
+ * genre — « Pointer l'arrivée » puis « Pointer le départ » — s'affiche aussitôt ; un nouveau
+ * changement de genre pendant le fondu le reprend depuis le bouton alors affiché.
  */
 function FadingButton({
   button,
@@ -113,49 +115,56 @@ function FadingButton({
   palette: Palette;
 }) {
   const reduceMotion = useReduceMotion();
-  const opacity = useAnimatedValue(1);
-  // Le dernier bouton affiché, que l'effacement montre jusqu'au bout. Il suit le bouton reçu dans
-  // le rendu même tant que le genre ne change pas, comme le lundi affiché de `WeekScreen`.
-  const [shown, setShown] = useState(button);
-  const target = button.variant;
-  const changing = target !== shown.variant;
-  if (!changing && button !== shown) setShown(button);
+  // 0 au début du fondu, 1 à sa fin : l'opacité du nouveau bouton, et celle de l'ancien à rebours.
+  const progress = useAnimatedValue(1);
+  // Le bouton du rendu précédent et celui qui s'efface, décidés dans le rendu même, sans effet,
+  // comme le lundi affiché de `WeekScreen`.
+  const [previous, setPrevious] = useState(button);
+  const [leaving, setLeaving] = useState<DockButton | null>(null);
+  if (button !== previous) {
+    setPrevious(button);
+    if (button.variant !== previous.variant && !reduceMotion) {
+      setLeaving(previous);
+    }
+  }
 
-  useEffect(() => {
-    if (!changing) {
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: reduceMotion ? 0 : FADE_STEP_MS,
-        useNativeDriver: true,
-      }).start();
-      return;
-    }
-    // Passer au genre visé suffit : le rendu qui suit y trouve le bouton reçu et l'affiche.
-    const reveal = () => setShown((last) => ({ ...last, variant: target }));
-    if (reduceMotion) {
-      reveal();
-      return;
-    }
-    const fade = Animated.timing(opacity, {
-      toValue: 0,
-      duration: FADE_STEP_MS,
+  // Avant l'affichage : sans quoi le nouveau bouton paraîtrait plein, une image, avant son fondu.
+  useLayoutEffect(() => {
+    if (leaving === null) return;
+    progress.setValue(0);
+    const fade = Animated.timing(progress, {
+      toValue: 1,
+      duration: CROSSFADE_MS,
       useNativeDriver: true,
     });
-    // Interrompu — retour au genre affiché, écran démonté —, l'effacement ne change rien.
+    // Arrêté avant la fin — nouveau changement de genre, écran démonté —, le fondu ne retire rien.
     fade.start(({ finished }) => {
-      if (finished) reveal();
+      if (finished) setLeaving(null);
     });
     return () => fade.stop();
-  }, [changing, target, reduceMotion, opacity]);
+  }, [leaving, progress]);
 
   return (
-    <Animated.View
-      style={{ opacity }}
-      pointerEvents={changing ? "none" : "auto"}
-    >
-      <BottomButton {...(changing ? shown : button)} palette={palette} />
-    </Animated.View>
+    <View>
+      <Animated.View style={{ opacity: progress }}>
+        <BottomButton {...button} palette={palette} />
+      </Animated.View>
+      {leaving && (
+        <Animated.View
+          style={[StyleSheet.absoluteFill, { opacity: fadeOut(progress) }]}
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+        >
+          <BottomButton {...leaving} palette={palette} />
+        </Animated.View>
+      )}
+    </View>
   );
+}
+
+/** L'opacité du bouton qui s'efface : celle du nouveau, à rebours. */
+function fadeOut(progress: Animated.Value) {
+  return progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
 }
 
 /**
