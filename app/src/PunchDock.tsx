@@ -2,15 +2,34 @@
  * La bande du bas de l'écran de la semaine : la barre du dernier geste, puis le bouton du bas
  * (issue #4, décision 1 ; issue #47). Elle affiche ce qu'on lui passe, sans rien décider ; le
  * bouton du bas agit au toucher, ou, actif et à appui maintenu, par `./HoldButton`, grisé ou non.
+ * Quand il passe du bouton de pointage à « Revenir à cette semaine », ou l'inverse, l'ancien
+ * s'efface puis le nouveau paraît (arrêt visuel de #42, 2026-12-03), sans mouvement quand Android
+ * demande de supprimer les animations.
  */
 
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  useAnimatedValue,
+  View,
+} from "react-native";
 import { HoldButton } from "./HoldButton";
 import { punchColors } from "./palette";
 import { BUTTON, BUTTON_LABEL, FONTS, type Palette } from "./theme";
+import { useReduceMotion } from "./use-reduce-motion";
 
 /** La hauteur d'« Annuler », cible tactile, que la barre garde aussi pour un refus, sans lui. */
 const TOUCH_HEIGHT = 48;
+
+/**
+ * La durée de chaque temps du fondu du bouton du bas : l'ancien s'efface, puis le nouveau paraît.
+ * Jamais les deux à la fois : mêlés, un bouton plein et un bouton clair perdent le contraste de
+ * leur libellé à mi-chemin (ADR-0002, « Le libellé ne se mélange pas »).
+ */
+const FADE_STEP_MS = 100;
 
 /**
  * Le bouton du bas : `primary` pour le bouton de pointage, `secondary` pour « Revenir à cette
@@ -75,8 +94,67 @@ export function PunchDock({
           )}
         </View>
       )}
-      <BottomButton {...button} palette={palette} />
+      <FadingButton button={button} palette={palette} />
     </View>
+  );
+}
+
+/**
+ * Le bouton du bas, qui change de genre en deux temps : à un changement de `variant`, l'ancien
+ * bouton, figé et sans toucher, s'efface en {@link FADE_STEP_MS}, puis le nouveau paraît en autant.
+ * Un changement dans le même genre — « Pointer l'arrivée » puis « Pointer le départ » — s'affiche
+ * aussitôt ; un retour au genre affiché pendant l'effacement l'interrompt et le fait reparaître.
+ */
+function FadingButton({
+  button,
+  palette,
+}: {
+  button: DockButton;
+  palette: Palette;
+}) {
+  const reduceMotion = useReduceMotion();
+  const opacity = useAnimatedValue(1);
+  // Le dernier bouton affiché, que l'effacement montre jusqu'au bout. Il suit le bouton reçu dans
+  // le rendu même tant que le genre ne change pas, comme le lundi affiché de `WeekScreen`.
+  const [shown, setShown] = useState(button);
+  const target = button.variant;
+  const changing = target !== shown.variant;
+  if (!changing && button !== shown) setShown(button);
+
+  useEffect(() => {
+    if (!changing) {
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: reduceMotion ? 0 : FADE_STEP_MS,
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
+    // Passer au genre visé suffit : le rendu qui suit y trouve le bouton reçu et l'affiche.
+    const reveal = () => setShown((last) => ({ ...last, variant: target }));
+    if (reduceMotion) {
+      reveal();
+      return;
+    }
+    const fade = Animated.timing(opacity, {
+      toValue: 0,
+      duration: FADE_STEP_MS,
+      useNativeDriver: true,
+    });
+    // Interrompu — retour au genre affiché, écran démonté —, l'effacement ne change rien.
+    fade.start(({ finished }) => {
+      if (finished) reveal();
+    });
+    return () => fade.stop();
+  }, [changing, target, reduceMotion, opacity]);
+
+  return (
+    <Animated.View
+      style={{ opacity }}
+      pointerEvents={changing ? "none" : "auto"}
+    >
+      <BottomButton {...(changing ? shown : button)} palette={palette} />
+    </Animated.View>
   );
 }
 
