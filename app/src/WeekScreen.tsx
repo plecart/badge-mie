@@ -213,7 +213,7 @@ export function WeekScreen({
     date: clock.date,
     onSaved: reload,
   });
-  // Le changement de semaine du glissement et des actions d'accessibilité de l'en-tête.
+  // Le changement de semaine des actions d'accessibilité de l'en-tête.
   const step = (weeks: WeekStep) =>
     setMonday((displayed) => addWeeks(displayed, weeks));
 
@@ -221,7 +221,7 @@ export function WeekScreen({
     <SafeAreaView style={[styles.screen, { backgroundColor: palette.bg }]}>
       <WeekPager
         monday={monday}
-        onStep={step}
+        onChange={setMonday}
         renderPage={(page) => (
           <WeekPage
             monday={page}
