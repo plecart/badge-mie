@@ -13,4 +13,10 @@ describe("followCurrentWeek", () => {
       "2026-11-09",
     );
   });
+
+  it("garde la semaine à venir qu'affiche l'écran", () => {
+    expect(followCurrentWeek("2026-11-30", "2026-11-16", "2026-11-23")).toBe(
+      "2026-11-30",
+    );
+  });
 });

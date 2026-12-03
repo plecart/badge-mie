@@ -3,7 +3,6 @@
  * deux écrans : celui du jeton tant qu'aucun n'est enregistré, celui de la semaine ensuite.
  */
 
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
@@ -15,11 +14,7 @@ import { WeekScreen } from "./WeekScreen";
 import { refreshWidget } from "./widget-handler";
 
 export function App() {
-  // Les glyphes d'Ionicons sont une police : chargée ici, aucune flèche n'apparaît vide.
-  const [fontsLoaded, fontError] = useFonts({
-    ...FONT_SOURCES,
-    ...Ionicons.font,
-  });
+  const [fontsLoaded, fontError] = useFonts(FONT_SOURCES);
   // `undefined` tant que le coffre n'a pas répondu, `null` s'il n'a pas de jeton.
   const [token, setToken] = useState<string | null>();
 

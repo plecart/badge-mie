@@ -1,32 +1,34 @@
 /**
- * L'écran de la semaine, variante « Pouce » du prototype : l'en-tête et ses flèches, la ligne du
- * total sur l'objectif de la semaine et de l'indicateur d'envoi, les sept cartes du lundi au
- * dimanche et la bande du bas (issue #3, « Décisions », point 7 ; issue #4, décision 1 ;
+ * L'écran de la semaine, variante « Pouce » du prototype : la page de la semaine — l'en-tête, la
+ * ligne du total sur l'objectif de la semaine et de l'indicateur d'envoi, les sept cartes du lundi
+ * au dimanche — et la bande du bas (issue #3, « Décisions », point 7 ; issue #4, décision 1 ;
  * issue #33). Le total avance en direct avec la journée en cours. Il s'ouvre sur la semaine en
- * cours, et passe à la nouvelle quand son horloge change de semaine, sauf s'il affiche une semaine
- * passée (`./current-week`). On y pointe aujourd'hui en maintenant le bouton du bas, et on y
- * corrige une heure d'un jour passé ou d'aujourd'hui en la touchant (`./use-gestures`). Chaque
- * geste passe par la File d'envoi, que l'écran relance à son ouverture, au retour du réseau et au
- * retour au premier plan (issue #4, décision 8).
+ * cours. Un glissement horizontal de la page change de semaine, sans borne : vers les semaines
+ * passées, et vers les semaines à venir, dont aucun jour ne se pointe ni ne se corrige ; la page
+ * suit le doigt, la bande du bas reste fixe (`./WeekPager`, issue #42). Pour qui ne glisse pas,
+ * l'en-tête porte deux actions d'accessibilité qui font de même. L'écran passe à la nouvelle
+ * semaine quand son horloge change de semaine, sauf s'il affiche une semaine passée ou à venir
+ * (`./current-week`). On y pointe aujourd'hui en maintenant le bouton du bas, et on y corrige une
+ * heure d'un jour passé ou d'aujourd'hui en la touchant (`./use-gestures`). Chaque geste passe par
+ * la File d'envoi, que l'écran relance à son ouverture, au retour du réseau et au retour au premier
+ * plan (issue #4, décision 8).
  */
 
 import {
   addWeeks,
   dayMinutes,
-  isoWeek,
   mondayOf,
+  type PresenceDay,
   weekDays,
   weekRangeLabel,
   weekTotal,
 } from "@badge-mie/week";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { addNetworkStateListener } from "expo-network";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
   Animated,
   AppState,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -38,12 +40,16 @@ import { readWeek, TokenRejectedError, writeDay } from "./api";
 import { followCurrentWeek } from "./current-week";
 import { DayCard } from "./DayCard";
 import {
+  currentWeekMark,
   pendingText,
   SAVED,
   totalSpoken,
   totalText,
   WEEK_TARGET_TEXT,
+  weekHeaderLabel,
+  weekOverline,
 } from "./labels";
+import type { TimeField } from "./punch";
 import { PunchDock } from "./PunchDock";
 import { createSendQueue, justEmptied } from "./send-queue";
 import { FONTS, type Palette, TABULAR_NUMS, usePalette } from "./theme";
@@ -52,12 +58,29 @@ import { useGestures } from "./use-gestures";
 import { useReduceMotion } from "./use-reduce-motion";
 import { refreshWidget } from "./widget-handler";
 import { loadWeek, type WeekView } from "./week-store";
+import type { WeekStep } from "./week-swipe";
+import { WeekPager } from "./WeekPager";
 
 /** Les jours abrégés des sept cartes, du lundi au dimanche. */
 const DAY_NAMES = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
 
-/** L'opacité de la flèche « Semaine suivante » sur la semaine en cours. */
-const DISABLED_OPACITY = 0.28;
+/**
+ * Une semaine dont rien n'est encore lu : la semaine affichée tant qu'elle se charge, et ses deux
+ * voisines, qui ne se lisent jamais avant d'être affichées (issue #42, décision « La semaine
+ * voisine entre vide, sans préchargement »).
+ */
+const NOT_LOADED: WeekView = { days: null, unreachable: false };
+
+/**
+ * Les actions d'accessibilité de l'en-tête, qui changent de semaine comme le glissement du même
+ * sens, sans élément visible (issue #42, WCAG 2.5.1). Android ne remet à `onAccessibilityAction`
+ * que les actions déclarées (`performAccessibilityAction` de `ReactAccessibilityDelegate.kt`,
+ * react-native 0.88.1, lu le 2026-12-03).
+ */
+const WEEK_ACTIONS = [
+  { name: "previous", label: "Semaine précédente" },
+  { name: "next", label: "Semaine suivante" },
+];
 
 /** Le corps du sur-titre de l'en-tête, et son espacement de 0,08em. */
 const OVERLINE_SIZE = 11;
@@ -181,12 +204,92 @@ export function WeekScreen({
   }, [queue]);
 
   // Tant qu'elle n'a rien affiché, la semaine se charge.
-  const view: WeekView =
-    loaded?.monday === monday
-      ? loaded.view
-      : { days: null, unreachable: false };
+  const view = loaded?.monday === monday ? loaded.view : NOT_LOADED;
+  const isCurrent = monday === currentMonday;
+  const gestures = useGestures({
+    queue,
+    view,
+    monday,
+    date: clock.date,
+    onSaved: reload,
+  });
+  // Le changement de semaine du glissement et des actions d'accessibilité de l'en-tête.
+  const step = (weeks: WeekStep) =>
+    setMonday((displayed) => addWeeks(displayed, weeks));
+
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: palette.bg }]}>
+      <WeekPager
+        monday={monday}
+        onStep={step}
+        renderPage={(page) => (
+          <WeekPage
+            monday={page}
+            view={page === monday ? view : NOT_LOADED}
+            isCurrent={page === currentMonday}
+            clock={clock}
+            pending={pending}
+            onEdit={gestures.edit}
+            onStep={step}
+            palette={palette}
+          />
+        )}
+      />
+
+      <PunchDock
+        message={gestures.message}
+        onUndo={gestures.onUndo}
+        button={
+          isCurrent
+            ? gestures.punchButton
+            : {
+                label: "Revenir à cette semaine",
+                onPress: () => setMonday(currentMonday),
+                variant: "secondary",
+              }
+        }
+        palette={palette}
+      />
+    </SafeAreaView>
+  );
+}
+
+/**
+ * La page d'une semaine : l'en-tête, la ligne du total et les sept cartes. La semaine affichée la
+ * rend avec ce qui en est lu, ses deux voisines avec {@link NOT_LOADED}, pour le glissement.
+ *
+ * L'en-tête est un seul élément pour TalkBack : il lit la semaine (`weekHeaderLabel`) et propose
+ * {@link WEEK_ACTIONS} (issue #42, décision « Actions d'accessibilité »).
+ *
+ * @param monday - Le lundi `AAAA-MM-JJ` de la semaine.
+ * @param view - Ce qui est lu de la semaine.
+ * @param isCurrent - Vrai pour la semaine en cours, dont « · cette semaine » termine la ligne des
+ *   dates.
+ * @param clock - La date du jour et l'heure courante.
+ * @param pending - Le nombre de jours en attente d'envoi, `null` tant que la file ne l'a pas dit.
+ * @param onEdit - Ouvre la correction d'une heure d'un jour lu.
+ * @param onStep - Change de semaine : `1` la suivante, `-1` la précédente.
+ */
+function WeekPage({
+  monday,
+  view,
+  isCurrent,
+  clock,
+  pending,
+  onEdit,
+  onStep,
+  palette,
+}: {
+  monday: string;
+  view: WeekView;
+  isCurrent: boolean;
+  clock: ReturnType<typeof useClock>;
+  pending: number | null;
+  onEdit: (day: PresenceDay, field: TimeField) => void;
+  onStep: (step: WeekStep) => void;
+  palette: Palette;
+}) {
   const days = view.days;
-  const isCurrent = monday >= currentMonday;
   // L'heure courante pour aujourd'hui, seul jour qui se compte en direct ; `undefined` pour un
   // autre, comme l'attend `dayMinutes`.
   const nowOn = (date: string) =>
@@ -195,39 +298,28 @@ export function WeekScreen({
   // (`dayMinutes`).
   const total =
     days && weekTotal(days.map((day) => dayMinutes(day, nowOn(day.jour))));
-  const gestures = useGestures({
-    queue,
-    view,
-    monday,
-    date: clock.date,
-    onSaved: reload,
-  });
   const shownTotal = totalText(total);
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: palette.bg }]}>
-      <View style={styles.header}>
-        <RoundButton
-          icon="chevron-back"
-          label="Semaine précédente"
-          onPress={() => setMonday(addWeeks(monday, -1))}
-          palette={palette}
-        />
-        <View style={styles.heading}>
-          <Text style={[styles.overline, { color: palette.muted }]}>
-            {`Semaine ${isoWeek(monday)}${isCurrent ? " · en cours" : ""}`}
+    <>
+      <View
+        style={styles.header}
+        accessible
+        accessibilityLabel={weekHeaderLabel(monday, isCurrent)}
+        accessibilityActions={WEEK_ACTIONS}
+        onAccessibilityAction={({ nativeEvent }) =>
+          onStep(nativeEvent.actionName === "next" ? 1 : -1)
+        }
+      >
+        <Text style={[styles.overline, { color: palette.muted }]}>
+          {weekOverline(monday)}
+        </Text>
+        <Text style={[styles.range, { color: palette.fg }]}>
+          {weekRangeLabel(monday)}
+          <Text style={{ color: palette.accent }}>
+            {currentWeekMark(isCurrent)}
           </Text>
-          <Text style={[styles.range, { color: palette.fg }]}>
-            {weekRangeLabel(monday)}
-          </Text>
-        </View>
-        <RoundButton
-          icon="chevron-forward"
-          label="Semaine suivante"
-          disabled={isCurrent}
-          onPress={() => setMonday(addWeeks(monday, 1))}
-          palette={palette}
-        />
+        </Text>
       </View>
 
       <View style={styles.meta}>
@@ -273,7 +365,7 @@ export function WeekScreen({
               // et ses jours passés deviennent alors éditables comme vides.
               onEdit={
                 presence && !day.isFuture
-                  ? (field) => gestures.edit(presence, field)
+                  ? (field) => onEdit(presence, field)
                   : undefined
               }
               palette={palette}
@@ -281,57 +373,7 @@ export function WeekScreen({
           );
         })}
       </ScrollView>
-
-      <PunchDock
-        message={gestures.message}
-        onUndo={gestures.onUndo}
-        button={
-          isCurrent
-            ? gestures.punchButton
-            : {
-                label: "Revenir à cette semaine",
-                onPress: () => setMonday(currentMonday),
-                variant: "secondary",
-              }
-        }
-        palette={palette}
-      />
-    </SafeAreaView>
-  );
-}
-
-/** Un bouton rond de l'en-tête, à chevron. */
-function RoundButton({
-  icon,
-  label,
-  disabled = false,
-  onPress,
-  palette,
-}: {
-  icon: "chevron-back" | "chevron-forward";
-  label: string;
-  disabled?: boolean;
-  onPress: () => void;
-  palette: Palette;
-}) {
-  return (
-    <Pressable
-      style={[
-        styles.round,
-        {
-          backgroundColor: palette.surface,
-          borderColor: palette.line,
-          opacity: disabled ? DISABLED_OPACITY : 1,
-        },
-      ]}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-    >
-      <Ionicons name={icon} size={20} color={palette.fg} />
-    </Pressable>
+    </>
   );
 }
 
@@ -418,21 +460,7 @@ function Indicator({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingTop: 8,
-  },
-  round: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heading: { flex: 1, alignItems: "center" },
+  header: { alignItems: "center", paddingHorizontal: 16, paddingTop: 8 },
   overline: {
     fontFamily: FONTS.textStrong,
     fontSize: OVERLINE_SIZE,

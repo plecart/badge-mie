@@ -1,11 +1,12 @@
 /**
  * La semaine en cours, suivie par l'écran de la semaine quand l'horloge passe à une nouvelle
- * semaine (ADR-0001, « Contexte » : « À l'ouverture, l'écran montre la semaine en cours »).
+ * semaine (ADR-0001, « Contexte » : « À l'ouverture, l'écran montre la semaine en cours ») ; une
+ * semaine passée ou à venir, où le glissement l'a mené, reste affichée (issue #42).
  */
 
 /**
  * Rend le lundi à afficher quand la semaine en cours change : un écran qui affichait l'ancienne
- * semaine en cours passe à la nouvelle, un écran sur une semaine passée la garde.
+ * semaine en cours passe à la nouvelle, un écran sur une semaine passée ou à venir la garde.
  *
  * @param displayed - Le lundi `AAAA-MM-JJ` affiché.
  * @param previousCurrent - Le lundi de la semaine en cours d'avant le changement.

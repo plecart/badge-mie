@@ -90,7 +90,7 @@ describe("swipeStep", () => {
     [-200, 0.8, 1],
     [200, -0.8, -1],
   ])(
-    "change de semaine sous un geste lâché au-delà du tiers de la largeur, même vif en sens contraire, dx %i à %d point/ms : %i",
+    "change de semaine sous un geste lâché au-delà du tiers, même vif en sens contraire, dx %i à %d point/ms : %i",
     (dx, vx, step) => {
       expect(swipeStep({ dx, vx }, width)).toBe(step);
     },
