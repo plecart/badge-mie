@@ -1,0 +1,65 @@
+/**
+ * Le glissement horizontal qui change de semaine sur l'écran de la semaine (issue #42, décisions
+ * « Zone et capture du geste » et « Seuil et retour ») : quand la page capte un geste, et ce qu'il
+ * fait une fois lâché. Module pur.
+ *
+ * Les distances sont en points indépendants de la densité et les vitesses en points par
+ * milliseconde, les unités de `dx`, `dy` et `vx` dans l'état du geste de `PanResponder` : il les
+ * tire des coordonnées et des horodatages du toucher, qu'Android donne en points et en
+ * millisecondes (`_updateGestureStateOnMove` de `Libraries/Interaction/PanResponder.js` ;
+ * `pxToDp` et `timestampMs` de `TouchesHelper.kt` ; react-native 0.88.1, lus le 2026-12-03).
+ */
+
+/** Le déplacement horizontal au-delà duquel la page capte un geste : en deçà, c'est un toucher. */
+const CAPTURE_DISTANCE = 10;
+
+/** Combien de fois plus horizontal que vertical un geste doit être pour que la page le capte. */
+const HORIZONTAL_RATIO = 2;
+
+/** La part de la largeur de l'écran au-delà de laquelle un geste lâché change de semaine. */
+const COMMIT_FRACTION = 1 / 3;
+
+/** La vitesse au-delà de laquelle un geste lâché, même court, change de semaine : un geste vif. */
+const FLING_VELOCITY = 0.5;
+
+/** Ce que fait un geste lâché : `1` la semaine suivante, `-1` la précédente, `0` le retour en place. */
+export type SwipeStep = -1 | 0 | 1;
+
+/**
+ * Dit si la page capte un geste en cours : seulement s'il est franchement horizontal, pour laisser
+ * aux cartes le défilement vertical et le toucher d'une heure.
+ *
+ * @param gesture - Le déplacement du doigt depuis le début du toucher, `dx` vers la droite et `dy`
+ *   vers le bas.
+ * @returns Vrai quand le doigt a parcouru plus de 10 points à l'horizontale, et plus du double de
+ *   son déplacement vertical.
+ */
+export function capturesSwipe({ dx, dy }: { dx: number; dy: number }): boolean {
+  return (
+    Math.abs(dx) > CAPTURE_DISTANCE &&
+    Math.abs(dx) > HORIZONTAL_RATIO * Math.abs(dy)
+  );
+}
+
+/**
+ * Rend ce que fait un geste capté au moment où le doigt se lève, dans le sens du doigt (convention
+ * d'Android, issue #42) : vers la gauche, la semaine suivante ; vers la droite, la précédente.
+ *
+ * Le geste aboutit s'il dépasse le tiers de la largeur, ou si sa dernière vitesse dépasse 0,5 point
+ * par milliseconde dans le sens du déplacement ; sinon la page revient en place. Un geste lâché
+ * au-delà du tiers aboutit donc quelle que soit sa vitesse.
+ *
+ * @param gesture - Le déplacement horizontal du doigt `dx` depuis la capture, et sa dernière
+ *   vitesse `vx`, positifs vers la droite.
+ * @param width - La largeur de l'écran.
+ */
+export function swipeStep(
+  { dx, vx }: { dx: number; vx: number },
+  width: number,
+): SwipeStep {
+  const far = Math.abs(dx) > width * COMMIT_FRACTION;
+  const fling =
+    Math.sign(vx) === Math.sign(dx) && Math.abs(vx) > FLING_VELOCITY;
+  if (!far && !fling) return 0;
+  return dx < 0 ? 1 : -1;
+}

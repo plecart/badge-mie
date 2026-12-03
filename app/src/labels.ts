@@ -1,20 +1,24 @@
 /**
  * Les textes de l'écran de la semaine qui dépendent d'un état : le libellé du bouton de pointage et
  * son indication pour TalkBack, le message de la barre du dernier geste, accepté, refusé ou
- * interrompu, la durée d'une carte, le total de la semaine et son objectif, l'indicateur d'envoi
- * (issue #4, décision 1 ; issue #33) ; ceux que le bouton du widget d'écran d'accueil ajoute aux
- * libellés de l'app (issue #20) ; et ce que TalkBack lit d'une valeur encore inconnue, par son état
- * plutôt que par le « - » affiché (issue #57). Un `…Text` rend ce qui s'affiche, un `…Spoken` ce qui
- * se lit à sa place, `undefined` quand TalkBack lit le texte affiché tel quel. Module pur : l'écran
- * et le widget les composent sans rien décider (PRD #1, module 5).
+ * interrompu, la durée d'une carte, le sur-titre de l'en-tête, la mention de la semaine en cours et
+ * le libellé d'accessibilité de l'en-tête, le total de la semaine et son objectif, l'indicateur
+ * d'envoi (issue #4, décision 1 ; issue #33 ; issue #42) ; ceux que le bouton du widget d'écran
+ * d'accueil ajoute aux libellés de l'app (issue #20) ; et ce que TalkBack lit d'une valeur encore
+ * inconnue, par son état plutôt que par le « - » affiché (issue #57). Un `…Text` rend ce qui
+ * s'affiche, un `…Spoken` ce qui se lit à sa place, `undefined` quand TalkBack lit le texte affiché
+ * tel quel. Module pur : l'écran et le widget les composent sans rien décider (PRD #1, module 5).
  */
 
 import {
   dayLabel,
   dayMinutes,
   formatDuration,
+  isoWeek,
+  isoWeekYear,
   type PresenceDay,
   WEEK_TARGET_MINUTES,
+  weekRangeLabel,
 } from "@badge-mie/week";
 import type { PunchAction, Refusal, TimeField } from "./punch";
 
@@ -168,6 +172,50 @@ export function durationText(day: PresenceDay, now?: string): string {
  */
 export function durationSpoken(shown: string): string | undefined {
   return shown === MISSING ? "Durée incomplète" : undefined;
+}
+
+/**
+ * Rend le sur-titre de l'en-tête d'une semaine : son numéro et son année ISO, que le style du
+ * sur-titre met en majuscules (issue #42).
+ *
+ * @example weekOverline("2026-11-23") // « Semaine 48 · 2026 »
+ * @example weekOverline("2025-12-29") // « Semaine 1 · 2026 »
+ * @param monday - Le lundi `AAAA-MM-JJ` de la semaine.
+ * @throws {RangeError} si `monday` n'est pas une date réelle, comme {@link isoWeek}.
+ */
+export function weekOverline(monday: string): string {
+  return `Semaine ${isoWeek(monday)} · ${isoWeekYear(monday)}`;
+}
+
+/** Ce qui distingue la semaine en cours dans son en-tête (issue #42). */
+const THIS_WEEK = "cette semaine";
+
+/**
+ * Rend la mention qui termine la ligne des dates de l'en-tête, en couleur d'accent, sur la seule
+ * semaine en cours (issue #42) ; la ligne des dates elle-même reste `weekRangeLabel`.
+ *
+ * @param isCurrent - Vrai pour la semaine en cours.
+ * @returns « · cette semaine », espace de tête comprise ; rien pour une autre semaine.
+ */
+export function currentWeekMark(isCurrent: boolean): string {
+  return isCurrent ? ` · ${THIS_WEEK}` : "";
+}
+
+/**
+ * Rend le libellé d'accessibilité de l'en-tête d'une semaine, élément que TalkBack atteint et qui
+ * porte les actions du changement de semaine (issue #42, décision « Actions d'accessibilité ») :
+ * le sur-titre, la ligne des dates, puis « cette semaine » sur la seule semaine en cours.
+ *
+ * @example weekHeaderLabel("2026-11-30", false) // « Semaine 49 · 2026, 30 nov. – 6 déc. »
+ * @param monday - Le lundi `AAAA-MM-JJ` de la semaine.
+ * @param isCurrent - Vrai pour la semaine en cours, dont le libellé se termine par « , cette
+ *   semaine » : « Semaine 48 · 2026, 23 – 29 novembre, cette semaine ».
+ * @throws {RangeError} si `monday` n'est pas une date réelle, ou pas un lundi, comme
+ *   {@link weekRangeLabel}.
+ */
+export function weekHeaderLabel(monday: string, isCurrent: boolean): string {
+  const label = `${weekOverline(monday)}, ${weekRangeLabel(monday)}`;
+  return isCurrent ? `${label}, ${THIS_WEEK}` : label;
 }
 
 /**

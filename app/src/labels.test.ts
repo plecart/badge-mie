@@ -2,6 +2,7 @@ import { emptyDay, type PresenceDay } from "@badge-mie/week";
 import { describe, expect, it } from "vitest";
 import {
   CONFIRM_LABELS,
+  currentWeekMark,
   DEPARTURE_TOO_EARLY,
   durationSpoken,
   durationText,
@@ -19,6 +20,8 @@ import {
   totalSpoken,
   totalText,
   WEEK_TARGET_TEXT,
+  weekHeaderLabel,
+  weekOverline,
   WIDGET_CONFIRM,
   WIDGET_PUNCH_LABELS,
 } from "./labels";
@@ -301,5 +304,43 @@ describe("la lecture sous TalkBack d'une valeur connue", () => {
     ["un total connu", "11 h 42", totalSpoken],
   ])("laisse lire tel quel %s, « %s »", (_, shown, spoken) => {
     expect(spoken(shown)).toBeUndefined();
+  });
+});
+
+describe("weekOverline", () => {
+  it.each([
+    ["2026-11-23", "Semaine 48 · 2026"],
+    ["2026-11-30", "Semaine 49 · 2026"],
+    ["2025-12-29", "Semaine 1 · 2026"],
+    ["2026-12-28", "Semaine 53 · 2026"],
+  ])(
+    "écrit au sur-titre de la semaine du %s son numéro et son année ISO : « %s »",
+    (monday, overline) => {
+      expect(weekOverline(monday)).toBe(overline);
+    },
+  );
+});
+
+describe("currentWeekMark", () => {
+  it("termine la ligne des dates de la semaine en cours par « · cette semaine »", () => {
+    expect(currentWeekMark(true)).toBe(" · cette semaine");
+  });
+
+  it("laisse seule la ligne des dates d'une autre semaine", () => {
+    expect(currentWeekMark(false)).toBe("");
+  });
+});
+
+describe("weekHeaderLabel", () => {
+  it("fait lire à TalkBack la semaine en cours, sa plage et « cette semaine »", () => {
+    expect(weekHeaderLabel("2026-11-23", true)).toBe(
+      "Semaine 48 · 2026, 23 – 29 novembre, cette semaine",
+    );
+  });
+
+  it("fait lire à TalkBack une autre semaine et sa plage seules", () => {
+    expect(weekHeaderLabel("2026-11-30", false)).toBe(
+      "Semaine 49 · 2026, 30 nov. – 6 déc.",
+    );
   });
 });
