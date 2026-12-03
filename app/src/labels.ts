@@ -1,8 +1,8 @@
 /**
  * Les textes de l'écran de la semaine qui dépendent d'un état : le libellé du bouton de pointage et
  * son indication pour TalkBack, le message de la barre du dernier geste, accepté, refusé ou
- * interrompu, la durée d'une carte, le sur-titre de l'en-tête, la mention de la semaine en cours et
- * le libellé d'accessibilité de l'en-tête, le total de la semaine et son objectif, l'indicateur
+ * interrompu, la durée d'une carte, le sur-titre de l'en-tête et son libellé
+ * d'accessibilité, le total de la semaine et son objectif, l'indicateur
  * d'envoi (issue #4, décision 1 ; issue #33 ; issue #42) ; ceux que le bouton du widget d'écran
  * d'accueil ajoute aux libellés de l'app (issue #20) ; et ce que TalkBack lit d'une valeur encore
  * inconnue, par son état plutôt que par le « - » affiché (issue #57). Un `…Text` rend ce qui
@@ -187,24 +187,17 @@ export function weekOverline(monday: string): string {
   return `Semaine ${isoWeek(monday)} · ${isoWeekYear(monday)}`;
 }
 
-/** Ce qui distingue la semaine en cours dans son en-tête (issue #42). */
-const THIS_WEEK = "cette semaine";
-
 /**
- * Rend la mention qui termine la ligne des dates de l'en-tête, en couleur d'accent, sur la seule
- * semaine en cours (issue #42) ; la ligne des dates elle-même reste `weekRangeLabel`.
- *
- * @param isCurrent - Vrai pour la semaine en cours.
- * @returns « · cette semaine », espace de tête comprise ; rien pour une autre semaine.
+ * Ce que TalkBack lit de la semaine en cours dans son en-tête, où l'écran ne la distingue que par la
+ * couleur d'accent de sa ligne des dates (issue #42, journal de spec du 2026-12-03).
  */
-export function currentWeekMark(isCurrent: boolean): string {
-  return isCurrent ? ` · ${THIS_WEEK}` : "";
-}
+const THIS_WEEK = "cette semaine";
 
 /**
  * Rend le libellé d'accessibilité de l'en-tête d'une semaine, élément que TalkBack atteint et qui
  * porte les actions du changement de semaine (issue #42, décision « Actions d'accessibilité ») :
- * le sur-titre, la ligne des dates, puis « cette semaine » sur la seule semaine en cours.
+ * le sur-titre, la ligne des dates, puis « cette semaine » sur la seule semaine en cours, que
+ * l'écran ne dit que par la couleur.
  *
  * @example weekHeaderLabel("2026-11-30", false) // « Semaine 49 · 2026, 30 nov. – 6 déc. »
  * @param monday - Le lundi `AAAA-MM-JJ` de la semaine.
