@@ -1,7 +1,7 @@
 /**
  * Le glissement horizontal qui change de semaine sur l'écran de la semaine (issue #42, décisions
  * « Zone et capture du geste » et « Seuil et retour ») : quand la page capte un geste, et ce qu'il
- * fait une fois lâché. Module pur.
+ * fait une fois lâché. Module pur : `./WeekPager` le branche sur `PanResponder`.
  *
  * Les distances sont en points indépendants de la densité et les vitesses en points par
  * milliseconde, les unités de `dx`, `dy` et `vx` dans l'état du geste de `PanResponder` : il les
@@ -22,8 +22,8 @@ const COMMIT_FRACTION = 1 / 3;
 /** La vitesse au-delà de laquelle un geste lâché, même court, change de semaine : un geste vif. */
 const FLING_VELOCITY = 0.5;
 
-/** Ce que fait un geste lâché : `1` la semaine suivante, `-1` la précédente, `0` le retour en place. */
-export type SwipeStep = -1 | 0 | 1;
+/** Un changement de semaine : `1` la semaine suivante, `-1` la précédente. */
+export type WeekStep = 1 | -1;
 
 /**
  * Dit si la page capte un geste en cours : seulement s'il est franchement horizontal, pour laisser
@@ -43,7 +43,8 @@ export function capturesSwipe({ dx, dy }: { dx: number; dy: number }): boolean {
 
 /**
  * Rend ce que fait un geste capté au moment où le doigt se lève, dans le sens du doigt (convention
- * d'Android, issue #42) : vers la gauche, la semaine suivante ; vers la droite, la précédente.
+ * d'Android, issue #42) : vers la gauche, la semaine suivante ; vers la droite, la précédente ;
+ * `0` pour le retour en place.
  *
  * Le geste aboutit s'il dépasse le tiers de la largeur, ou si sa dernière vitesse dépasse 0,5 point
  * par milliseconde dans le sens du déplacement ; sinon la page revient en place. Un geste lâché
@@ -56,7 +57,7 @@ export function capturesSwipe({ dx, dy }: { dx: number; dy: number }): boolean {
 export function swipeStep(
   { dx, vx }: { dx: number; vx: number },
   width: number,
-): SwipeStep {
+): WeekStep | 0 {
   const far = Math.abs(dx) > width * COMMIT_FRACTION;
   const fling =
     Math.sign(vx) === Math.sign(dx) && Math.abs(vx) > FLING_VELOCITY;
