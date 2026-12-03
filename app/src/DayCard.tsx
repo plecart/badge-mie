@@ -30,6 +30,7 @@ import {
   View,
 } from "react-native";
 import {
+  DURATION_LABEL,
   durationSpoken,
   durationText,
   editHint,
@@ -149,8 +150,12 @@ export function DayCard({
         />
       ))}
       {/* La colonne de la durée garde sa largeur, chargée ou non : les cases d'heure, qui prennent
-          le reste, ne bougent pas. */}
-      <View style={styles.durationColumn}>
+          le reste, ne bougent pas. En chargement, elle se lit à la place de son squelette, muet. */}
+      <View
+        style={styles.durationColumn}
+        accessible={loading}
+        accessibilityLabel={loading ? loadingSpoken(DURATION_LABEL) : undefined}
+      >
         {loading ? (
           <Skeleton
             template={DURATION_TEMPLATE}

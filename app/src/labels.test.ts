@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONFIRM_LABELS,
   DEPARTURE_TOO_EARLY,
+  DURATION_LABEL,
   durationSpoken,
   durationText,
   editHint,
@@ -336,6 +337,10 @@ describe("la lecture sous TalkBack d'une valeur qui se charge", () => {
       expect(loadingSpoken(TIME_LABELS[field])).toBe(phrase);
     },
   );
+
+  it("lit la durée d'une carte en squelette « Durée en chargement »", () => {
+    expect(loadingSpoken(DURATION_LABEL)).toBe("Durée en chargement");
+  });
 });
 
 describe("weekOverline", () => {
