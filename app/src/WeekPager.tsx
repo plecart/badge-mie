@@ -9,7 +9,9 @@
  * retour en place sont animés par le pilote natif. Une page est clée par sa place : au lâcher, la
  * voisine entrée sous le doigt devient la semaine affichée telle qu'on la voyait ; un changement de
  * semaine sans glissement — action d'accessibilité, « Revenir à cette semaine », horloge — garde la
- * page affichée, et le focus de TalkBack sur son en-tête. Au changement de semaine par le
+ * page affichée, et le focus de TalkBack sur son en-tête ; venu pendant une fin de course, il
+ * l'arrête et remet la page en place, et le geste ne change plus de semaine : sa cible se fige au
+ * lâcher, et la dernière écriture gagne (`arrivalMonday`). Au changement de semaine par le
  * glissement, la place affichée avance dans le rendu même de la nouvelle semaine, et la translation
  * reste où la fin de course l'a menée : rien ne bouge à l'écran, quel que soit l'ordre dans lequel
  * Android applique ce rendu et une valeur animée, qu'il exécute après chaque lot de montage
@@ -41,7 +43,12 @@ import {
   View,
 } from "react-native";
 import { useReduceMotion } from "./use-reduce-motion";
-import { capturesSwipe, swipeStep, type WeekStep } from "./week-swipe";
+import {
+  arrivalMonday,
+  capturesSwipe,
+  swipeStep,
+  type WeekStep,
+} from "./week-swipe";
 
 /** La place des trois pages, en semaines depuis la semaine affichée, de gauche à droite. */
 const SIDES = [-1, 0, 1];
@@ -51,19 +58,22 @@ const SETTLE_MS = 250;
 
 /**
  * @param monday - Le lundi `AAAA-MM-JJ` de la semaine affichée.
- * @param onStep - Change de semaine : `1` la suivante, `-1` la précédente. Le glissement l'appelle
- *   au lâcher d'un geste qui aboutit, la page au bout de sa course ; tout de suite, sans mouvement,
- *   quand Android demande de supprimer les animations.
+ * @param onChange - Change de semaine par la fonction qu'il reçoit, qui rend le lundi d'arrivée
+ *   depuis le lundi affiché à l'instant où elle s'applique : la forme fonctionnelle d'un `setState`,
+ *   à qui React passe l'état qu'ont laissé les mises à jour précédentes, dans leur ordre (« Updating
+ *   state based on the previous state », `useState.md` de react.dev, lu le 2026-12-03). Le
+ *   glissement l'appelle au lâcher d'un geste qui aboutit, la page au bout de sa course ; tout de
+ *   suite, sans mouvement, quand Android demande de supprimer les animations.
  * @param renderPage - Rend la page d'une semaine par son lundi : la semaine affichée et ses deux
  *   voisines.
  */
 export function WeekPager({
   monday,
-  onStep,
+  onChange,
   renderPage,
 }: {
   monday: string;
-  onStep: (step: WeekStep) => void;
+  onChange: (arrival: (displayed: string) => string) => void;
   renderPage: (monday: string) => ReactNode;
 }) {
   const reduceMotion = useReduceMotion();
@@ -75,9 +85,14 @@ export function WeekPager({
   const rest = -shift * width;
   const offset = useAnimatedValue(0);
 
-  // La fin de course a déjà mené la translation au repos ; seule une fenêtre qui change de largeur
-  // l'en écarte.
-  useLayoutEffect(() => offset.setValue(rest), [offset, rest]);
+  // Remet la page en place. La fin de course y a déjà mené la translation, mais une fenêtre qui
+  // change de largeur l'en écarte, et un changement de semaine venu d'une autre voie pendant la fin
+  // de course l'arrête où elle en est : `setValue` arrête l'animation en cours, dont le rappel reçoit
+  // `finished: false`, une seule fois (`setValue` d'`AnimatedValue.js`, `stop` de
+  // `TimingAnimation.js`, `__notifyAnimationEnd` d'`Animation.js`, react-native 0.88.1, lus le
+  // 2026-12-03). La semaine que cette voie affiche apparaît alors en place d'un coup, comme tout
+  // changement de semaine sans glissement.
+  useLayoutEffect(() => offset.setValue(rest), [offset, rest, monday]);
 
   // Lus au geste, sans recréer `PanResponder`, dont l'état du geste vit dans sa clôture : la
   // fonction de `useEffectEvent` appelle toujours son dernier rappel, hors d'un rendu
@@ -87,8 +102,11 @@ export function WeekPager({
   });
   const release = useEffectEvent((gesture: { dx: number; vx: number }) => {
     const step = swipeStep(gesture, width);
+    // La semaine où mène le geste se fige au lâcher, sur `monday`, celle qu'on voit.
+    const arrive = (to: WeekStep) =>
+      onChange((displayed) => arrivalMonday(monday, to, displayed));
     if (reduceMotion) {
-      if (step !== 0) onStep(step);
+      if (step !== 0) arrive(step);
       return;
     }
     Animated.timing(offset, {
@@ -97,15 +115,16 @@ export function WeekPager({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start(({ finished }) => {
-      // Interrompue par un nouveau geste, la fin de course laisse la semaine : la page suit ce
-      // geste.
+      // Interrompue — par un nouveau geste, que la page suit, ou par un changement de semaine venu
+      // d'une autre voie —, la fin de course laisse la semaine.
       if (!finished || step === 0) return;
       // Les deux mises à jour partent dans le même rendu : la première programme le rendu en
       // microtâche, la seconde le rejoint (`ensureRootIsScheduled` et
       // `scheduleImmediateRootScheduleTask` de `ReactFabric-prod.js`, react-native 0.88.1, lus le
-      // 2026-12-03).
+      // 2026-12-03). Si une autre voie a changé de semaine sans que l'écran l'ait encore rendue, la
+      // semaine reste la sienne (`arrivalMonday`), et la page entrée la montre, en place.
       setShift((count) => count + step);
-      onStep(step);
+      arrive(step);
     });
   });
   const [responder] = useState(() =>

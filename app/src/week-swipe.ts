@@ -1,7 +1,8 @@
 /**
  * Le glissement horizontal qui change de semaine sur l'écran de la semaine (issue #42, décisions
- * « Zone et capture du geste » et « Seuil et retour ») : quand la page capte un geste, et ce qu'il
- * fait une fois lâché. Module pur : `./WeekPager` le branche sur `PanResponder`.
+ * « Zone et capture du geste » et « Seuil et retour ») : quand la page capte un geste, ce qu'il fait
+ * une fois lâché, et la semaine où il mène. Module pur : `./WeekPager` le branche sur
+ * `PanResponder`.
  *
  * Les distances sont en points indépendants de la densité et les vitesses en points par
  * milliseconde, les unités de `dx`, `dy` et `vx` dans l'état du geste de `PanResponder` : il les
@@ -9,6 +10,8 @@
  * millisecondes (`_updateGestureStateOnMove` de `Libraries/Interaction/PanResponder.js` ;
  * `pxToDp` et `timestampMs` de `TouchesHelper.kt` ; react-native 0.88.1, lus le 2026-12-03).
  */
+
+import { addWeeks } from "@badge-mie/week";
 
 /** Le déplacement horizontal au-delà duquel la page capte un geste : en deçà, c'est un toucher. */
 const CAPTURE_DISTANCE = 10;
@@ -63,4 +66,22 @@ export function swipeStep(
     Math.sign(vx) === Math.sign(dx) && Math.abs(vx) > FLING_VELOCITY;
   if (!far && !fling) return 0;
   return dx < 0 ? 1 : -1;
+}
+
+/**
+ * Rend le lundi où mène un geste qui aboutit, sa cible figée au lâcher : la semaine voisine de celle
+ * qu'on voyait en lâchant, dans le sens du pas. Si une autre voie a changé de semaine depuis —
+ * « Revenir à cette semaine », action d'accessibilité, horloge —, la semaine qu'elle affiche reste :
+ * la dernière écriture gagne.
+ *
+ * @param released - Le lundi `AAAA-MM-JJ` affiché au lâcher.
+ * @param step - Le changement de semaine du geste.
+ * @param displayed - Le lundi affiché quand le changement s'applique.
+ */
+export function arrivalMonday(
+  released: string,
+  step: WeekStep,
+  displayed: string,
+): string {
+  return displayed === released ? addWeeks(released, step) : displayed;
 }

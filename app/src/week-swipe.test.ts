@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { capturesSwipe, swipeStep } from "./week-swipe";
+import {
+  arrivalMonday,
+  capturesSwipe,
+  swipeStep,
+  type WeekStep,
+} from "./week-swipe";
 
 describe("capturesSwipe", () => {
   it.each([
@@ -93,6 +98,30 @@ describe("swipeStep", () => {
     "change de semaine sous un geste lâché au-delà du tiers, même vif en sens contraire, dx %i à %d point/ms : %i",
     (dx, vx, step) => {
       expect(swipeStep({ dx, vx }, width)).toBe(step);
+    },
+  );
+});
+
+describe("arrivalMonday", () => {
+  it.each<[WeekStep, string]>([
+    [1, "2026-11-16"],
+    [-1, "2026-11-02"],
+  ])(
+    "mène à la semaine voisine quand la semaine affichée n'a pas changé depuis le lâcher, pas %i : %s",
+    (step, arrival) => {
+      expect(arrivalMonday("2026-11-09", step, "2026-11-09")).toBe(arrival);
+    },
+  );
+
+  // Le lundi affiché au lâcher, le pas, puis le lundi qu'une autre voie a affiché pendant la fin
+  // de course : « Revenir » depuis une semaine passée, l'horloge depuis l'ancienne semaine en cours.
+  it.each<[string, string, WeekStep, string]>([
+    ["« Revenir à cette semaine »", "2026-11-09", 1, "2026-11-30"],
+    ["le changement de semaine de l'horloge", "2026-11-23", -1, "2026-11-30"],
+  ])(
+    "laisse la semaine qu'a affichée %s pendant la fin de course",
+    (_, released, step, displayed) => {
+      expect(arrivalMonday(released, step, displayed)).toBe(displayed);
     },
   );
 });
