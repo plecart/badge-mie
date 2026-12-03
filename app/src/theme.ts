@@ -59,3 +59,12 @@ export const BUTTON_LABEL = { fontFamily: FONTS.textStrong, fontSize: 16 };
  */
 export const SLOT_LABEL = { fontFamily: FONTS.text, fontSize: 10 };
 export const SLOT_TIME = { fontFamily: FONTS.digits, fontSize: 20 };
+
+/**
+ * Les chiffres tabulaires (fonctionnalité OpenType `tnum`, que portent les deux graisses de Space
+ * Grotesk) : chaque chiffre prend la même largeur, `11:11` autant que `08:00`, et les heures
+ * s'alignent d'une carte à l'autre (issue #47). À joindre à tout style de l'app en
+ * `FONTS.digits` ou `FONTS.digitsStrong` ; pas au widget, dont la bibliothèque ne pose que la
+ * police (`TextWidgetStyle` n'a pas de `fontVariant`) et qui n'aligne rien sur sa ligne unique.
+ */
+export const TABULAR_NUMS = { fontVariant: ["tabular-nums" as const] };

@@ -46,7 +46,7 @@ import {
 } from "./labels";
 import { PunchDock } from "./PunchDock";
 import { createSendQueue, justEmptied } from "./send-queue";
-import { FONTS, type Palette, usePalette } from "./theme";
+import { FONTS, type Palette, TABULAR_NUMS, usePalette } from "./theme";
 import { useClock } from "./use-clock";
 import { useGestures } from "./use-gestures";
 import { useReduceMotion } from "./use-reduce-motion";
@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
     letterSpacing: OVERLINE_SPACING,
     textTransform: "uppercase",
   },
-  range: { fontFamily: FONTS.digits, fontSize: 19 },
+  range: { fontFamily: FONTS.digits, fontSize: 19, ...TABULAR_NUMS },
   meta: { paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
   totalLine: {
     flexDirection: "row",
@@ -449,6 +449,6 @@ const styles = StyleSheet.create({
   // Une hauteur de ligne fixe : la ligne du total garde la sienne, l'indicateur d'envoi affiché ou
   // non, quelles que soient les métriques des deux polices.
   metaText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 18 },
-  totalValue: { fontFamily: FONTS.digitsStrong },
+  totalValue: { fontFamily: FONTS.digitsStrong, ...TABULAR_NUMS },
   cards: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
 });

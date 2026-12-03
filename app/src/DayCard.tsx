@@ -26,7 +26,13 @@ import {
 } from "react-native";
 import { durationText, editHint, MISSING, TIME_LABELS } from "./labels";
 import type { TimeField } from "./punch";
-import { FONTS, type Palette, SLOT_LABEL, SLOT_TIME } from "./theme";
+import {
+  FONTS,
+  type Palette,
+  SLOT_LABEL,
+  SLOT_TIME,
+  TABULAR_NUMS,
+} from "./theme";
 import { useReduceMotion } from "./use-reduce-motion";
 
 /** Les deux heures d'une carte, dans l'ordre d'affichage. */
@@ -228,7 +234,7 @@ const styles = StyleSheet.create({
   },
   dayColumn: { width: 44 },
   dayName: { fontFamily: FONTS.text, fontSize: 12 },
-  dayNumber: { fontFamily: FONTS.digits, fontSize: 20 },
+  dayNumber: { fontFamily: FONTS.digits, fontSize: 20, ...TABULAR_NUMS },
   slot: {
     flex: 1,
     height: 52,
@@ -237,7 +243,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   slotLabel: { ...SLOT_LABEL, textTransform: "uppercase" },
-  slotTime: SLOT_TIME,
+  slotTime: { ...SLOT_TIME, ...TABULAR_NUMS },
   duration: {
     width: 64,
     textAlign: "right",
