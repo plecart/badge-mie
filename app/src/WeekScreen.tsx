@@ -42,6 +42,7 @@ import { DayCard } from "./DayCard";
 import {
   pendingText,
   SAVED,
+  TOTAL_SLOT_TEMPLATE,
   totalSpoken,
   totalText,
   WEEK_TARGET_TEXT,
@@ -314,16 +315,35 @@ function WeekPage({
 
       <View style={styles.meta}>
         <View style={styles.totalLine}>
-          <Text
-            style={[styles.metaText, { color: palette.muted }]}
+          <View
+            style={styles.total}
+            accessible
             accessibilityLabel={totalSpoken(shownTotal)}
           >
-            Total{" "}
-            <Text style={[styles.totalValue, { color: palette.fg }]}>
-              {shownTotal}
-            </Text>{" "}
-            {WEEK_TARGET_TEXT}
-          </Text>
+            <Text style={[styles.metaText, { color: palette.muted }]}>
+              Total
+            </Text>
+            {/* La case du total : le gabarit invisible lui donne sa largeur, le total s'y cale à
+                droite, et l'objectif qui la suit ne bouge plus d'une semaine à l'autre. */}
+            <View>
+              <Text style={[styles.metaText, styles.totalValue, styles.slot]}>
+                {TOTAL_SLOT_TEMPLATE}
+              </Text>
+              <Text
+                style={[
+                  styles.metaText,
+                  styles.totalValue,
+                  styles.slotValue,
+                  { color: palette.fg },
+                ]}
+              >
+                {shownTotal}
+              </Text>
+            </View>
+            <Text style={[styles.metaText, { color: palette.muted }]}>
+              {WEEK_TARGET_TEXT}
+            </Text>
+          </View>
           <SendIndicator count={pending} palette={palette} />
         </View>
         {view.unreachable && (
@@ -471,5 +491,9 @@ const styles = StyleSheet.create({
   // non, quelles que soient les métriques des deux polices.
   metaText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 18 },
   totalValue: { fontFamily: FONTS.digitsStrong, ...TABULAR_NUMS },
+  // Les trois textes de la ligne du total, séparés de la largeur d'une espace.
+  total: { flexDirection: "row", gap: 4 },
+  slot: { opacity: 0 },
+  slotValue: { position: "absolute", right: 0 },
   cards: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
 });
