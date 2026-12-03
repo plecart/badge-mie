@@ -1,10 +1,10 @@
 /**
  * Les textes de l'écran de la semaine qui dépendent d'un état : le libellé du bouton de pointage et
  * son indication pour TalkBack, le message de la barre du dernier geste, accepté, refusé ou
- * interrompu, la durée d'une carte, le total de la semaine et son objectif, l'indicateur d'envoi,
- * la ligne sous le bouton (issue #4, décision 1 ; issue #33) ; et ceux que le bouton du widget
- * d'écran d'accueil ajoute aux libellés de l'app (issue #20). Module pur : l'écran et le widget les
- * composent sans rien décider (PRD #1, module 5).
+ * interrompu, la durée d'une carte, le total de la semaine et son objectif, l'indicateur d'envoi
+ * (issue #4, décision 1 ; issue #33) ; et ceux que le bouton du widget d'écran d'accueil ajoute aux
+ * libellés de l'app (issue #20). Module pur : l'écran et le widget les composent sans rien décider
+ * (PRD #1, module 5).
  */
 
 import {
@@ -166,18 +166,6 @@ export function pendingText(count: number): string {
  * quelques secondes (issue #33, décision « Enregistré »).
  */
 export const SAVED = "Enregistré";
-
-/**
- * Rend la ligne sous le bouton du bas : la date du jour et l'heure courante.
- *
- * @example clockLine("2026-11-18", "09:05") // « mercredi 18 novembre · 09:05 »
- * @param date - La date `AAAA-MM-JJ` du jour.
- * @param time - L'heure courante `HH:MM`.
- * @throws {RangeError} si `date` n'est pas une date réelle, comme {@link dayLabel}.
- */
-export function clockLine(date: string, time: string): string {
-  return `${dayLabel(date)} · ${time}`;
-}
 
 /**
  * Rend l'indication, pour l'accessibilité, du geste qui corrige une heure d'un jour : le nom de

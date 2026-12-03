@@ -37,13 +37,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { readWeek, TokenRejectedError, writeDay } from "./api";
 import { followCurrentWeek } from "./current-week";
 import { DayCard } from "./DayCard";
-import {
-  clockLine,
-  pendingText,
-  SAVED,
-  totalText,
-  WEEK_TARGET_TEXT,
-} from "./labels";
+import { pendingText, SAVED, totalText, WEEK_TARGET_TEXT } from "./labels";
 import { PunchDock } from "./PunchDock";
 import { createSendQueue, justEmptied } from "./send-queue";
 import { FONTS, type Palette, TABULAR_NUMS, usePalette } from "./theme";
@@ -290,7 +284,6 @@ export function WeekScreen({
                 variant: "secondary",
               }
         }
-        clock={clockLine(clock.date, clock.time)}
         palette={palette}
       />
     </SafeAreaView>
