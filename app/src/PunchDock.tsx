@@ -1,7 +1,7 @@
 /**
  * La bande du bas de l'écran de la semaine : la barre du dernier geste, puis le bouton du bas
- * (issue #4, décision 1 ; issue #47). Elle affiche ce qu'on lui passe, sans rien décider ; le bouton du bas agit au toucher, ou, actif et à appui maintenu, par
- * `./HoldButton`, grisé ou non.
+ * (issue #4, décision 1 ; issue #47). Elle affiche ce qu'on lui passe, sans rien décider ; le
+ * bouton du bas agit au toucher, ou, actif et à appui maintenu, par `./HoldButton`, grisé ou non.
  */
 
 import { Pressable, StyleSheet, Text, View } from "react-native";
