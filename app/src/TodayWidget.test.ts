@@ -144,11 +144,25 @@ describe("todayWidget — les zones touchables", () => {
     (_, button, clickAction) => {
       expect(touchZones(render(model(button)).light)).toEqual([
         ["Arrivée 08:52", "OPEN_APP"],
-        ["Départ -", "OPEN_APP"],
+        ["Départ non pointé", "OPEN_APP"],
         [button.accessibilityLabel, clickAction],
       ]);
     },
   );
+
+  it("lit les deux heures non pointées, qui affichent « - »", () => {
+    const { light } = render({
+      ...model(RESTING),
+      arrival: "-",
+      departure: "-",
+    });
+    expect(touchZones(light)).toEqual([
+      ["Arrivée non pointée", "OPEN_APP"],
+      ["Départ non pointé", "OPEN_APP"],
+      [RESTING.accessibilityLabel, "PUNCH"],
+    ]);
+    expect(texts(light)).toEqual(["ARRIVÉE", "-", "DÉPART", "-", "Badger"]);
+  });
 });
 
 describe("todayWidget — le chiffre du décompte", () => {

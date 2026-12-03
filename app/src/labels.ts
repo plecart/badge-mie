@@ -2,9 +2,11 @@
  * Les textes de l'écran de la semaine qui dépendent d'un état : le libellé du bouton de pointage et
  * son indication pour TalkBack, le message de la barre du dernier geste, accepté, refusé ou
  * interrompu, la durée d'une carte, le total de la semaine et son objectif, l'indicateur d'envoi
- * (issue #4, décision 1 ; issue #33) ; et ceux que le bouton du widget d'écran d'accueil ajoute aux
- * libellés de l'app (issue #20). Module pur : l'écran et le widget les composent sans rien décider
- * (PRD #1, module 5).
+ * (issue #4, décision 1 ; issue #33) ; ceux que le bouton du widget d'écran d'accueil ajoute aux
+ * libellés de l'app (issue #20) ; et ce que TalkBack lit d'une valeur encore inconnue, par son état
+ * plutôt que par le « - » affiché (issue #57). Un `…Text` rend ce qui s'affiche, un `…Spoken` ce qui
+ * se lit à sa place, `undefined` quand TalkBack lit le texte affiché tel quel. Module pur : l'écran
+ * et le widget les composent sans rien décider (PRD #1, module 5).
  */
 
 import {
@@ -16,7 +18,10 @@ import {
 } from "@badge-mie/week";
 import type { PunchAction, Refusal, TimeField } from "./punch";
 
-/** Ce qu'affiche une heure, une durée ou un total encore inconnus. */
+/**
+ * Ce qu'affiche une heure, une durée ou un total encore inconnus, que TalkBack lit par son état
+ * ({@link timeSpoken}, {@link durationSpoken}, {@link totalSpoken}).
+ */
 export const MISSING = "-";
 
 /** Le libellé des deux heures d'une journée, sur une carte de l'écran comme sur le widget. */
@@ -24,6 +29,26 @@ export const TIME_LABELS: Record<TimeField, string> = {
   arrivee: "Arrivée",
   depart: "Départ",
 };
+
+/** Ce que TalkBack lit d'une heure non pointée, à la place de son libellé et de « - ». */
+const TIME_NOT_PUNCHED: Record<TimeField, string> = {
+  arrivee: "Arrivée non pointée",
+  depart: "Départ non pointé",
+};
+
+/**
+ * Rend ce que TalkBack lit d'une case d'heure, sur une carte de l'écran comme sur le widget, tout
+ * jour : son libellé et l'heure, ou qu'elle n'est pas pointée.
+ *
+ * @example timeSpoken("depart", "-") // « Départ non pointé »
+ * @param field - L'heure de la case.
+ * @param shown - Ce qu'affiche la case : l'heure `HH:MM`, ou {@link MISSING}.
+ */
+export function timeSpoken(field: TimeField, shown: string): string {
+  return shown === MISSING
+    ? TIME_NOT_PUNCHED[field]
+    : `${TIME_LABELS[field]} ${shown}`;
+}
 
 /** Le libellé du bouton de pointage pour chaque action (PRD #1, stories 12 à 15). */
 export const PUNCH_LABELS: Record<PunchAction, string> = {
@@ -135,6 +160,17 @@ export function durationText(day: PresenceDay, now?: string): string {
 }
 
 /**
+ * Rend ce que TalkBack lit de la durée d'une carte à la place de ce qu'elle affiche.
+ *
+ * @param shown - Ce qu'affiche la carte, {@link durationText}.
+ * @returns « Durée incomplète » pour {@link MISSING} ; `undefined` sinon — une durée, « en cours »
+ *   ou rien —, que TalkBack lit telle qu'elle s'affiche.
+ */
+export function durationSpoken(shown: string): string | undefined {
+  return shown === MISSING ? "Durée incomplète" : undefined;
+}
+
+/**
  * Rend le total de la semaine, sur la ligne du total devant {@link WEEK_TARGET_TEXT}.
  *
  * @param minutes - Le total en minutes, `null` tant que la semaine se charge.
@@ -149,6 +185,21 @@ export function totalText(minutes: number | null): string {
  * point 5), affiché sur toute semaine, passée comprise.
  */
 export const WEEK_TARGET_TEXT = `/ ${formatDuration(WEEK_TARGET_MINUTES)}`;
+
+/**
+ * Rend ce que TalkBack lit de toute la ligne du total à la place de ce qu'elle affiche : la valeur,
+ * texte imbriqué dans la ligne, n'a pas de libellé propre — un fragment imbriqué ne porte que son
+ * rôle (`TextAttributes.h` de React Native, 0.88.1, lu le 2026-12-03).
+ *
+ * @param shown - Ce qu'affiche le total, {@link totalText}.
+ * @returns « Total en chargement / 42 h 30 » pour {@link MISSING} ; `undefined` sinon, la ligne se
+ *   lisant telle qu'elle s'affiche.
+ */
+export function totalSpoken(shown: string): string | undefined {
+  return shown === MISSING
+    ? `Total en chargement ${WEEK_TARGET_TEXT}`
+    : undefined;
+}
 
 /**
  * Rend le texte de l'indicateur d'envoi, à droite de la ligne du total, tant que des jours
@@ -169,7 +220,7 @@ export const SAVED = "Enregistré";
 
 /**
  * Rend l'indication, pour l'accessibilité, du geste qui corrige une heure d'un jour : le nom de
- * l'heure touchable reste son texte visible.
+ * l'heure touchable est {@link timeSpoken}.
  *
  * @example editHint("arrivee", "2026-11-18") // « Modifier l'arrivée du mercredi 18 novembre »
  * @param field - L'heure à corriger.

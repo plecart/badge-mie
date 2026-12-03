@@ -37,7 +37,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { readWeek, TokenRejectedError, writeDay } from "./api";
 import { followCurrentWeek } from "./current-week";
 import { DayCard } from "./DayCard";
-import { pendingText, SAVED, totalText, WEEK_TARGET_TEXT } from "./labels";
+import {
+  pendingText,
+  SAVED,
+  totalSpoken,
+  totalText,
+  WEEK_TARGET_TEXT,
+} from "./labels";
 import { PunchDock } from "./PunchDock";
 import { createSendQueue, justEmptied } from "./send-queue";
 import { FONTS, type Palette, TABULAR_NUMS, usePalette } from "./theme";
@@ -196,6 +202,7 @@ export function WeekScreen({
     date: clock.date,
     onSaved: reload,
   });
+  const shownTotal = totalText(total);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: palette.bg }]}>
@@ -225,10 +232,13 @@ export function WeekScreen({
 
       <View style={styles.meta}>
         <View style={styles.totalLine}>
-          <Text style={[styles.metaText, { color: palette.muted }]}>
+          <Text
+            style={[styles.metaText, { color: palette.muted }]}
+            accessibilityLabel={totalSpoken(shownTotal)}
+          >
             Total{" "}
             <Text style={[styles.totalValue, { color: palette.fg }]}>
-              {totalText(total)}
+              {shownTotal}
             </Text>{" "}
             {WEEK_TARGET_TEXT}
           </Text>

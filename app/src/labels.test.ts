@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONFIRM_LABELS,
   DEPARTURE_TOO_EARLY,
+  durationSpoken,
   durationText,
   editHint,
   editMessage,
@@ -14,11 +15,14 @@ import {
   punchMessage,
   REFUSAL_TEXTS,
   SAVED,
+  timeSpoken,
+  totalSpoken,
   totalText,
   WEEK_TARGET_TEXT,
   WIDGET_CONFIRM,
   WIDGET_PUNCH_LABELS,
 } from "./labels";
+import type { TimeField } from "./punch";
 
 describe("PUNCH_LABELS", () => {
   it.each([
@@ -260,5 +264,42 @@ describe("editHint", () => {
     ["depart", "Modifier le départ du mercredi 18 novembre"],
   ] as const)("indique le geste qui corrige %s : « %s »", (field, hint) => {
     expect(editHint(field, "2026-11-18")).toBe(hint);
+  });
+});
+
+/** Ce que TalkBack lit de la case d'heure `field`, sur une carte comme sur le widget. */
+function timeSlot(field: TimeField): (shown: string) => string {
+  return (shown) => timeSpoken(field, shown);
+}
+
+describe("la lecture sous TalkBack d'une valeur encore inconnue", () => {
+  it.each([
+    ["l'arrivée d'une carte", "-", "Arrivée non pointée", timeSlot("arrivee")],
+    ["le départ d'une carte", "-", "Départ non pointé", timeSlot("depart")],
+    ["la durée d'une carte", "-", "Durée incomplète", durationSpoken],
+    ["la ligne du total", "-", "Total en chargement / 42 h 30", totalSpoken],
+    ["l'arrivée du widget", "-", "Arrivée non pointée", timeSlot("arrivee")],
+    ["le départ du widget", "-", "Départ non pointé", timeSlot("depart")],
+  ])("%s, qui affiche « %s », se lit « %s »", (_, shown, phrase, spoken) => {
+    expect(spoken(shown)).toBe(phrase);
+    expect(spoken(shown)).not.toContain(shown);
+  });
+});
+
+describe("la lecture sous TalkBack d'une valeur connue", () => {
+  it.each([
+    ["arrivee", "08:30", "Arrivée 08:30"],
+    ["depart", "17:05", "Départ 17:05"],
+  ] as const)("lit l'heure %s pointée à %s « %s »", (field, shown, phrase) => {
+    expect(timeSpoken(field, shown)).toBe(phrase);
+  });
+
+  it.each([
+    ["une durée chiffrée", "8 h 35", durationSpoken],
+    ["une durée en cours", "en cours", durationSpoken],
+    ["la durée d'un jour sans aucune heure", "", durationSpoken],
+    ["un total connu", "11 h 42", totalSpoken],
+  ])("laisse lire tel quel %s, « %s »", (_, shown, spoken) => {
+    expect(spoken(shown)).toBeUndefined();
   });
 });

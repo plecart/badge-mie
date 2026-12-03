@@ -24,8 +24,9 @@ import {
   TextWidget,
   type WidgetRepresentation,
 } from "react-native-android-widget";
-import { MISSING, TIME_LABELS } from "./labels";
+import { MISSING, TIME_LABELS, timeSpoken } from "./labels";
 import { PALETTES, type Palette } from "./palette";
+import type { TimeField } from "./punch";
 import { BUTTON_LABEL, FONTS, SLOT_LABEL, SLOT_TIME } from "./theme";
 import type { WidgetButton, WidgetModel } from "./widget";
 import { RADIUS, type WidgetLayout, widgetLayout } from "./widget-layout";
@@ -115,13 +116,13 @@ function TodayWidget({
             }}
           />
           <TimeSlot
-            label={TIME_LABELS.arrivee}
+            field="arrivee"
             time={model.arrival}
             palette={palette}
             layout={layout}
           />
           <TimeSlot
-            label={TIME_LABELS.depart}
+            field="depart"
             time={model.departure}
             palette={palette}
             layout={layout}
@@ -142,16 +143,16 @@ function TodayWidget({
 
 /**
  * Une heure du jour, sous son titre quand il a sa hauteur, aux corps de la case d'une carte de
- * l'app ({@link SLOT_LABEL}, {@link SLOT_TIME}) ; son toucher ouvre l'app sur l'écran de la
- * semaine, où l'heure se corrige.
+ * l'app ({@link SLOT_LABEL}, {@link SLOT_TIME}), lue comme elle ({@link timeSpoken}) ; son toucher
+ * ouvre l'app sur l'écran de la semaine, où l'heure se corrige.
  */
 function TimeSlot({
-  label,
+  field,
   time,
   palette,
   layout: { titleHeight, timeHeight },
 }: {
-  label: string;
+  field: TimeField;
   time: string;
   palette: Palette;
   layout: WidgetLayout;
@@ -159,12 +160,12 @@ function TimeSlot({
   return (
     <FlexWidget
       {...CLICK_ACTIONS.openApp}
-      accessibilityLabel={`${label} ${time}`}
+      accessibilityLabel={timeSpoken(field, time)}
       style={{ flex: 1, height: "match_parent", justifyContent: "center" }}
     >
       {titleHeight > 0 && (
         <TextWidget
-          text={label.toUpperCase()}
+          text={TIME_LABELS[field].toUpperCase()}
           maxLines={1}
           style={{
             ...fitted(titleHeight),
