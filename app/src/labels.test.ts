@@ -9,12 +9,14 @@ import {
   editMessage,
   HOLD_HINT,
   HOLD_TO_PUNCH,
+  loadingSpoken,
   OPEN_APP,
   pendingText,
   PUNCH_LABELS,
   punchMessage,
   REFUSAL_TEXTS,
   SAVED,
+  TIME_LABELS,
   timeSpoken,
   totalSpoken,
   TOTAL_SLOT_TEMPLATE,
@@ -322,6 +324,18 @@ describe("la lecture sous TalkBack d'une valeur connue", () => {
   ])("laisse lire tel quel %s, « %s »", (_, shown, spoken) => {
     expect(spoken(shown)).toBeUndefined();
   });
+});
+
+describe("la lecture sous TalkBack d'une valeur qui se charge", () => {
+  it.each([
+    ["arrivee", "Arrivée en chargement"],
+    ["depart", "Départ en chargement"],
+  ] as const)(
+    "lit la case d'heure %s d'une carte en squelette « %s »",
+    (field, phrase) => {
+      expect(loadingSpoken(TIME_LABELS[field])).toBe(phrase);
+    },
+  );
 });
 
 describe("weekOverline", () => {

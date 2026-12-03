@@ -36,6 +36,17 @@ export interface WeekView {
   unreachable: boolean;
 }
 
+/**
+ * Dit si une semaine se charge : rien n'en est lu, et le serveur n'est pas dit injoignable. Une
+ * semaine injoignable sans journées ne se charge plus : rien n'y arrivera avant le chargement
+ * suivant.
+ *
+ * @example isLoading({ days: null, unreachable: true }) // false
+ */
+export function isLoading(view: WeekView): boolean {
+  return view.days === null && !view.unreachable;
+}
+
 /** La clé de stockage d'une semaine : une par lundi. */
 function keyOf(monday: string): string {
   return `semaine:${monday}`;

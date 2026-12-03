@@ -9,6 +9,7 @@ import {
 import { pressPunch } from "./punch";
 import { createSendQueue } from "./send-queue";
 import {
+  isLoading,
   type KeyValueStorage,
   loadWeek,
   saveDay,
@@ -128,6 +129,20 @@ async function viewsOf(
   );
   return views;
 }
+
+describe("isLoading", () => {
+  it("tient en chargement une semaine dont rien n'est lu, le serveur pas dit injoignable", () => {
+    expect(isLoading({ days: null, unreachable: false })).toBe(true);
+  });
+
+  it.each([
+    ["dont rien n'est lu, le serveur injoignable", null, true],
+    ["dont les journées sont lues", LOCAL, false],
+    ["dont les journées sont lues, le serveur injoignable", LOCAL, true],
+  ])("ne tient pas en chargement une semaine %s", (_, days, unreachable) => {
+    expect(isLoading({ days, unreachable })).toBe(false);
+  });
+});
 
 describe("loadWeek", () => {
   it("affiche d'abord la semaine déjà lue depuis l'état local, puis la réponse du serveur", async () => {

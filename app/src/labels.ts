@@ -5,9 +5,10 @@
  * d'accessibilité, le total de la semaine et son objectif, l'indicateur
  * d'envoi (issue #4, décision 1 ; issue #33 ; issue #42) ; ceux que le bouton du widget d'écran
  * d'accueil ajoute aux libellés de l'app (issue #20) ; et ce que TalkBack lit d'une valeur encore
- * inconnue, par son état plutôt que par le « - » affiché (issue #57). Un `…Text` rend ce qui
- * s'affiche, un `…Spoken` ce qui se lit à sa place, `undefined` quand TalkBack lit le texte affiché
- * tel quel. Module pur : l'écran et le widget les composent sans rien décider (PRD #1, module 5).
+ * inconnue, par son état plutôt que par le « - » affiché (issue #57), ou d'une valeur qui se
+ * charge, affichée en squelette (issue #42). Un `…Text` rend ce qui s'affiche, un `…Spoken` ce qui
+ * se lit à sa place, `undefined` quand TalkBack lit le texte affiché tel quel. Module pur : l'écran
+ * et le widget les composent sans rien décider (PRD #1, module 5).
  */
 
 import {
@@ -52,6 +53,17 @@ export function timeSpoken(field: TimeField, shown: string): string {
   return shown === MISSING
     ? TIME_NOT_PUNCHED[field]
     : `${TIME_LABELS[field]} ${shown}`;
+}
+
+/**
+ * Rend ce que TalkBack lit d'une valeur d'une semaine qui se charge, que l'écran affiche en
+ * squelette (`./Skeleton`, issue #42) : son nom, puis « en chargement ».
+ *
+ * @example loadingSpoken(TIME_LABELS.depart) // « Départ en chargement »
+ * @param name - Le nom de la valeur, celui que l'écran affiche à côté d'elle.
+ */
+export function loadingSpoken(name: string): string {
+  return `${name} en chargement`;
 }
 
 /** Le libellé du bouton de pointage pour chaque action (PRD #1, stories 12 à 15). */

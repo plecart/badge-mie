@@ -5,14 +5,18 @@
  * « Écran »). Un jour non travaillé a sa carte grisée ; celle d'aujourd'hui reste mise en évidence
  * (ADR-0001, « Propositions UX »). Une durée qui atteint la journée de travail s'écrit en vert
  * d'accent, et celle d'aujourd'hui en cours avance en direct en sautillant (issue #33). Sous
- * TalkBack, une heure ou une durée qui affiche « - » se lit par son état (issue #57).
+ * TalkBack, une heure ou une durée qui affiche « - » se lit par son état (issue #57). Tant que la
+ * semaine se charge, les deux heures et la durée laissent place à des squelettes (`./Skeleton`),
+ * et chaque heure se lit « en chargement » (issue #42).
  */
 
 import {
+  formatDuration,
   isLive,
   type PresenceDay,
   reachesWorkday,
   type WeekDay,
+  WORKDAY_MINUTES,
 } from "@badge-mie/week";
 import { useEffect } from "react";
 import {
@@ -29,11 +33,13 @@ import {
   durationSpoken,
   durationText,
   editHint,
+  loadingSpoken,
   MISSING,
   TIME_LABELS,
   timeSpoken,
 } from "./labels";
 import type { TimeField } from "./punch";
+import { Skeleton } from "./Skeleton";
 import {
   FONTS,
   type Palette,
@@ -48,6 +54,13 @@ const TIME_FIELDS: readonly TimeField[] = ["arrivee", "depart"];
 
 /** L'opacité des cases d'un jour futur. */
 const FUTURE_OPACITY = 0.45;
+
+/**
+ * Les gabarits des squelettes : une heure, de chiffres tabulaires, a toujours la largeur de
+ * « 00:00 » ; une durée type, celle d'une journée de travail, « 8 h 30 ».
+ */
+const TIME_TEMPLATE = "00:00";
+const DURATION_TEMPLATE = formatDuration(WORKDAY_MINUTES);
 
 /**
  * Le sautillement de la durée en direct (issue #33, décision « Animation ») : le chiffre monte de
@@ -70,7 +83,10 @@ function cardBackground(day: WeekDay, palette: Palette): string {
 
 /**
  * @param name - Le jour abrégé, « Lun. » à « Dim. ».
- * @param presence - La journée lue, ou `undefined` tant que rien n'est arrivé.
+ * @param presence - La journée lue, ou `undefined` tant que rien n'en est lu : semaine qui se
+ *   charge, ou injoignable sans journées.
+ * @param loading - Vrai tant que la semaine se charge (`isLoading` de `./week-store`) : les heures
+ *   et la durée sont des squelettes.
  * @param now - L'heure courante `HH:MM` pour la carte d'aujourd'hui, `undefined` pour toute autre.
  * @param onEdit - Ouvre la correction d'une heure ; `undefined` si le jour ne se corrige pas.
  */
@@ -78,6 +94,7 @@ export function DayCard({
   day,
   name,
   presence,
+  loading,
   now,
   onEdit,
   palette,
@@ -85,6 +102,7 @@ export function DayCard({
   day: WeekDay;
   name: string | undefined;
   presence: PresenceDay | undefined;
+  loading: boolean;
   now: string | undefined;
   onEdit: ((field: TimeField) => void) | undefined;
   palette: Palette;
@@ -124,21 +142,32 @@ export function DayCard({
           key={field}
           field={field}
           time={presence?.[field] ?? null}
+          loading={loading}
           day={day}
           onEdit={onEdit && (() => onEdit(field))}
           palette={palette}
         />
       ))}
-      {presence && now !== undefined && isLive(presence, now) ? (
-        <LiveDuration style={durationStyle}>{shownDuration}</LiveDuration>
-      ) : (
-        <Text
-          style={durationStyle}
-          accessibilityLabel={durationSpoken(shownDuration)}
-        >
-          {shownDuration}
-        </Text>
-      )}
+      {/* La colonne de la durée garde sa largeur, chargée ou non : les cases d'heure, qui prennent
+          le reste, ne bougent pas. */}
+      <View style={styles.durationColumn}>
+        {loading ? (
+          <Skeleton
+            template={DURATION_TEMPLATE}
+            textStyle={styles.duration}
+            palette={palette}
+          />
+        ) : presence && now !== undefined && isLive(presence, now) ? (
+          <LiveDuration style={durationStyle}>{shownDuration}</LiveDuration>
+        ) : (
+          <Text
+            style={durationStyle}
+            accessibilityLabel={durationSpoken(shownDuration)}
+          >
+            {shownDuration}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }
@@ -183,19 +212,22 @@ function LiveDuration({
 }
 
 /**
- * Une case d'heure : son libellé, puis l'heure, ou « - » si elle manque ; TalkBack lit l'heure, ou
- * qu'elle n'est pas pointée ({@link timeSpoken}). Touchable quand le jour se corrige : l'indication
+ * Une case d'heure : son libellé, puis l'heure, ou « - » si elle manque, ou son squelette tant que
+ * la semaine se charge ; TalkBack lit l'heure, qu'elle n'est pas pointée ({@link timeSpoken}), ou
+ * qu'elle se charge ({@link loadingSpoken}). Touchable quand le jour se corrige : l'indication
  * d'accessibilité dit le geste.
  */
 function TimeSlot({
   field,
   time,
+  loading,
   day,
   onEdit,
   palette,
 }: {
   field: TimeField;
   time: string | null;
+  loading: boolean;
   day: WeekDay;
   onEdit: (() => void) | undefined;
   palette: Palette;
@@ -218,20 +250,30 @@ function TimeSlot({
       onPress={onEdit}
       disabled={onEdit === undefined}
       accessibilityRole={onEdit && "button"}
-      accessibilityLabel={timeSpoken(field, shown)}
+      accessibilityLabel={
+        loading ? loadingSpoken(TIME_LABELS[field]) : timeSpoken(field, shown)
+      }
       accessibilityHint={onEdit && editHint(field, day.date)}
     >
       <Text style={[styles.slotLabel, { color: palette.muted }]}>
         {TIME_LABELS[field]}
       </Text>
-      <Text
-        style={[
-          styles.slotTime,
-          { color: time === null ? palette.muted : palette.fg },
-        ]}
-      >
-        {shown}
-      </Text>
+      {loading ? (
+        <Skeleton
+          template={TIME_TEMPLATE}
+          textStyle={styles.slotTime}
+          palette={palette}
+        />
+      ) : (
+        <Text
+          style={[
+            styles.slotTime,
+            { color: time === null ? palette.muted : palette.fg },
+          ]}
+        >
+          {shown}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -248,19 +290,17 @@ const styles = StyleSheet.create({
   dayColumn: { width: 44 },
   dayName: { fontFamily: FONTS.text, fontSize: 12 },
   dayNumber: { fontFamily: FONTS.digits, fontSize: 20, ...TABULAR_NUMS },
+  // Le libellé et l'heure se calent à gauche à leur largeur, le squelette de l'heure à la sienne.
   slot: {
     flex: 1,
     height: 52,
     borderRadius: 12,
     paddingHorizontal: 10,
     justifyContent: "center",
+    alignItems: "flex-start",
   },
   slotLabel: { ...SLOT_LABEL, textTransform: "uppercase" },
   slotTime: { ...SLOT_TIME, ...TABULAR_NUMS },
-  duration: {
-    width: 64,
-    textAlign: "right",
-    fontFamily: FONTS.text,
-    fontSize: 13,
-  },
+  durationColumn: { width: 64, alignItems: "flex-end" },
+  duration: { textAlign: "right", fontFamily: FONTS.text, fontSize: 13 },
 });
