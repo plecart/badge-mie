@@ -135,10 +135,20 @@ function parseMonday(monday: string): number {
 }
 
 /**
+ * Minuit UTC du jeudi de la semaine ISO qui contient une date : une semaine ISO appartient à
+ * l'année de son jeudi.
+ *
+ * @throws {RangeError} si `date` n'est pas une date réelle.
+ */
+function thursdayTime(date: string): number {
+  return mondayTime(parseDate(date)) + 3 * DAY_MS;
+}
+
+/**
  * Rend le numéro de semaine ISO 8601 d'une date.
  *
  * La semaine ISO commence le lundi, et la semaine 1 est celle qui contient le premier jeudi de
- * janvier : une semaine appartient à l'année de son jeudi.
+ * janvier : une semaine appartient à l'année de son jeudi ({@link isoWeekYear}).
  *
  * @param date - Une date `AAAA-MM-JJ` réelle.
  * @returns Un entier de 1 à 53. Les premiers jours de janvier peuvent appartenir à la dernière
@@ -146,9 +156,21 @@ function parseMonday(monday: string): number {
  * @throws {RangeError} si `date` n'est pas une date réelle.
  */
 export function isoWeek(date: string): number {
-  const thursday = mondayTime(parseDate(date)) + 3 * DAY_MS;
-  const januaryFirst = utcDate(new Date(thursday).getUTCFullYear(), 1, 1);
-  return Math.floor((thursday - januaryFirst) / WEEK_MS) + 1;
+  const januaryFirst = utcDate(isoWeekYear(date), 1, 1);
+  return Math.floor((thursdayTime(date) - januaryFirst) / WEEK_MS) + 1;
+}
+
+/**
+ * Rend l'année de la semaine ISO 8601 d'une date, celle de son jeudi : elle peut différer de
+ * l'année civile de la date dans les premiers jours de janvier et les derniers de décembre.
+ *
+ * @example isoWeekYear("2025-12-29") // 2026, le lundi de la semaine 1 de 2026
+ * @example isoWeekYear("2027-01-01") // 2026, le vendredi de la semaine 53 de 2026
+ * @param date - Une date `AAAA-MM-JJ` réelle.
+ * @throws {RangeError} si `date` n'est pas une date réelle.
+ */
+export function isoWeekYear(date: string): number {
+  return new Date(thursdayTime(date)).getUTCFullYear();
 }
 
 /**
