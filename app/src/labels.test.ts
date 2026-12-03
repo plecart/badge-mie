@@ -257,7 +257,7 @@ describe("totalText", () => {
   });
 
   it.each([null, 0, 702, 2679, 5999])(
-    "tient le total %j dans la case du total, taillée sur « 00 h 00 »",
+    `tient le total %j dans la case du total, taillée sur « ${TOTAL_SLOT_TEMPLATE} »`,
     (minutes) => {
       expect(totalText(minutes).length).toBeLessThanOrEqual(
         TOTAL_SLOT_TEMPLATE.length,

@@ -1,14 +1,14 @@
 /**
  * Les textes de l'écran de la semaine qui dépendent d'un état : le libellé du bouton de pointage et
  * son indication pour TalkBack, le message de la barre du dernier geste, accepté, refusé ou
- * interrompu, la durée d'une carte, le sur-titre de l'en-tête et son libellé
- * d'accessibilité, le total de la semaine et son objectif, l'indicateur
- * d'envoi (issue #4, décision 1 ; issue #33 ; issue #42) ; ceux que le bouton du widget d'écran
- * d'accueil ajoute aux libellés de l'app (issue #20) ; et ce que TalkBack lit d'une valeur encore
- * inconnue, par son état plutôt que par le « - » affiché (issue #57), ou d'une valeur qui se
- * charge, affichée en squelette (issue #42). Un `…Text` rend ce qui s'affiche, un `…Spoken` ce qui
- * se lit à sa place, `undefined` quand TalkBack lit le texte affiché tel quel. Module pur : l'écran
- * et le widget les composent sans rien décider (PRD #1, module 5).
+ * interrompu, la durée d'une carte, le sur-titre de l'en-tête et son libellé d'accessibilité, le
+ * total de la semaine et son objectif, l'indicateur d'envoi (issue #4, décision 1 ; issue #33 ;
+ * issue #42) ; ceux que le bouton du widget d'écran d'accueil ajoute aux libellés de l'app (issue
+ * #20) ; et ce que TalkBack lit d'une valeur encore inconnue, par son état plutôt que par le « - »
+ * affiché (issue #57), ou d'une valeur qui se charge, affichée en squelette (issue #42). Un
+ * `…Text` rend ce qui s'affiche, un `…Spoken` ce qui se lit à sa place, `undefined` quand TalkBack
+ * lit le texte affiché tel quel. Module pur : l'écran et le widget les composent sans rien décider
+ * (PRD #1, module 5).
  */
 
 import {
@@ -261,8 +261,8 @@ export const WEEK_TARGET_TEXT = `/ ${formatDuration(WEEK_TARGET_MINUTES)}`;
  * Rend ce que TalkBack lit de toute la ligne du total, un seul élément fait de trois textes — le
  * mot, la case du total et l'objectif —, dont le gabarit invisible de la case ne doit pas se lire.
  *
- * @param shown - Le total, {@link totalText} : ce qu'affiche la case, ou {@link MISSING_TOTAL} quand
- *   elle porte un squelette.
+ * @param shown - Le total, {@link totalText} : {@link MISSING_TOTAL} tant que rien n'est lu de la
+ *   semaine, que la case l'affiche — semaine injoignable — ou porte à sa place un squelette.
  * @returns « Total en chargement / 42 h 30 » pour {@link MISSING_TOTAL}, lu par son état plutôt
  *   que par ses tirets (issue #57) ; « Total 11 h 42 / 42 h 30 » sinon.
  */

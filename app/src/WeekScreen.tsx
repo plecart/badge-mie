@@ -343,7 +343,7 @@ function WeekPage({
               />
             ) : (
               <View>
-                <Text style={[totalStyle, styles.slot]}>
+                <Text style={[totalStyle, styles.slotTemplate]}>
                   {TOTAL_SLOT_TEMPLATE}
                 </Text>
                 <Text
@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
   totalValue: { fontFamily: FONTS.digitsStrong, ...TABULAR_NUMS },
   // Les trois textes de la ligne du total, séparés de la largeur d'une espace.
   total: { flexDirection: "row", gap: 4 },
-  slot: { opacity: 0 },
+  slotTemplate: { opacity: 0 },
   slotValue: { position: "absolute", right: 0 },
   cards: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
 });
