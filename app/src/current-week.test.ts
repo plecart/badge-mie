@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { followCurrentWeek } from "./current-week";
+import { followCurrentWeek, isCurrentWeek } from "./current-week";
+
+describe("isCurrentWeek", () => {
+  it.each([
+    ["passée", "2026-11-16", false],
+    ["en cours", "2026-11-23", true],
+    ["à venir", "2026-11-30", false],
+  ])(
+    "dit de la semaine %s, lundi %s, si elle est la semaine en cours : %s",
+    (_, displayed, current) => {
+      expect(isCurrentWeek(displayed, "2026-11-23")).toBe(current);
+    },
+  );
+});
 
 describe("followCurrentWeek", () => {
   it("passe à la nouvelle semaine en cours un écran qui affichait l'ancienne", () => {

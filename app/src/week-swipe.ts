@@ -1,8 +1,9 @@
 /**
  * Le glissement horizontal qui change de semaine sur l'écran de la semaine (issue #42, décisions
  * « Zone et capture du geste » et « Seuil et retour ») : quand la page capte un geste, ce qu'il fait
- * une fois lâché, et la semaine où il mène. Module pur : `./WeekPager` le branche sur
- * `PanResponder`.
+ * une fois lâché, et la semaine où il mène ; et les actions d'accessibilité de l'en-tête, qui en
+ * tiennent lieu. Module pur : `./WeekPager` le branche sur `PanResponder`, l'en-tête de
+ * `./WeekScreen` sur ses actions.
  *
  * Les distances sont en points indépendants de la densité et les vitesses en points par
  * milliseconde, les unités de `dx`, `dy` et `vx` dans l'état du geste de `PanResponder` : il les
@@ -27,6 +28,26 @@ const FLING_VELOCITY = 0.5;
 
 /** Un changement de semaine : `1` la semaine suivante, `-1` la précédente. */
 export type WeekStep = 1 | -1;
+
+/**
+ * Les actions d'accessibilité de l'en-tête, qui changent de semaine comme le glissement du même
+ * sens, sans élément visible (issue #42, WCAG 2.5.1). Android ne remet à `onAccessibilityAction`
+ * que les actions déclarées (`performAccessibilityAction` de `ReactAccessibilityDelegate.kt`,
+ * react-native 0.88.1, lu le 2026-12-03).
+ */
+export const WEEK_ACTIONS = [
+  { name: "previous", label: "Semaine précédente" },
+  { name: "next", label: "Semaine suivante" },
+];
+
+/**
+ * Rend le changement de semaine d'une action de {@link WEEK_ACTIONS}, par son nom.
+ *
+ * @param actionName - Le nom de l'action, `nativeEvent.actionName` d'`onAccessibilityAction`.
+ */
+export function weekActionStep(actionName: string): WeekStep {
+  return actionName === "next" ? 1 : -1;
+}
 
 /**
  * Dit si la page capte un geste en cours : seulement s'il est franchement horizontal, pour laisser
