@@ -1,16 +1,24 @@
 /**
  * Le squelette d'une valeur de l'écran de la semaine qui se charge (issue #42, arrêt visuel du
- * 2026-12-03) : une barre arrondie à la place de la valeur, qui pulse doucement. La barre se taille
- * sur un gabarit invisible écrit dans le style de la valeur, comme la case du total de
- * `./WeekScreen` : la valeur, à son arrivée, prend sa place sans rien déplacer autour d'elle.
- * TalkBack ne la lit pas : à l'élément qui la contient de dire, s'il le faut, que la valeur se
- * charge (`loadingSpoken` de `./labels`).
+ * 2026-12-03) : une barre arrondie à la place de la valeur, qui pulse doucement. Un gabarit
+ * invisible, écrit dans le style de la valeur, tient sa place, comme la case du total de
+ * `./WeekScreen` : la valeur, à son arrivée, la prend sans rien déplacer autour d'elle. La barre se
+ * pose sur ce gabarit tel que le mesure `onTextLayout` (`./skeleton-bar`) : de la hauteur des
+ * capitales de sa police, sur sa ligne de base, de toute sa largeur. TalkBack ne la lit pas : à
+ * l'élément qui la contient de dire, s'il le faut, que la valeur se charge (`loadingSpoken` de
+ * `./labels`).
  *
  * Tous les squelettes de l'écran pulsent d'une seule valeur animée, que {@link SkeletonPulse} anime
  * et leur passe ; hors de lui, un squelette reste fixe.
  */
 
-import { createContext, type ReactNode, useContext, useEffect } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import {
   Animated,
   type StyleProp,
@@ -18,7 +26,9 @@ import {
   Text,
   type TextStyle,
   useAnimatedValue,
+  View,
 } from "react-native";
+import { type Bar, capBar } from "./skeleton-bar";
 import type { Palette } from "./theme";
 import { useReduceMotion } from "./use-reduce-motion";
 
@@ -80,8 +90,9 @@ export function SkeletonPulse({
 /**
  * Le squelette d'une valeur : une barre de la couleur des filets (`line`), qui reste discrète sur
  * tous les fonds où un squelette se pose — une barre de `surface2` se confondrait avec la case
- * d'heure d'un jour ordinaire, de ce même fond. Sa taille est celle de `template` écrit en
- * `textStyle` ; sa place dans son parent suit les règles de mise en page de celui-ci.
+ * d'heure d'un jour ordinaire, de ce même fond. Le squelette prend la place de `template` écrit en
+ * `textStyle`, selon les règles de mise en page de son parent ; la barre n'apparaît qu'une fois le
+ * gabarit mesuré.
  *
  * @param template - Le texte gabarit de la valeur : « 00:00 » pour une heure.
  * @param textStyle - Le style de la valeur, que prend le gabarit.
@@ -96,17 +107,28 @@ export function Skeleton({
   palette: Palette;
 }) {
   const opacity = useContext(PulseOpacity);
+  const [bar, setBar] = useState<Bar>();
   return (
-    <Animated.View
-      style={[styles.bar, { backgroundColor: palette.line, opacity }]}
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Text style={[textStyle, styles.template]}>{template}</Text>
-    </Animated.View>
+    <View importantForAccessibility="no-hide-descendants">
+      <Text
+        style={[textStyle, styles.template]}
+        onTextLayout={({ nativeEvent }) => {
+          const [line] = nativeEvent.lines;
+          if (line) setBar(capBar(line));
+        }}
+      >
+        {template}
+      </Text>
+      {bar && (
+        <Animated.View
+          style={[styles.bar, bar, { backgroundColor: palette.line, opacity }]}
+        />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { borderRadius: 6 },
+  bar: { position: "absolute" },
   template: { opacity: 0 },
 });
