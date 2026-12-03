@@ -13,6 +13,7 @@ import {
   isMonday,
   isNonWorkingDay,
   isoWeek,
+  isoWeekYear,
   isTime,
   isTimeOrNull,
   mondayOf,
@@ -231,6 +232,20 @@ describe("isoWeek", () => {
   });
 });
 
+describe("isoWeekYear", () => {
+  it.each([
+    ["2026-11-23", 2026],
+    ["2025-12-29", 2026],
+    ["2026-12-28", 2026],
+    ["2027-01-01", 2026],
+  ])(
+    "rend l'année de la semaine ISO du %s, celle de son jeudi : %i",
+    (date, year) => {
+      expect(isoWeekYear(date)).toBe(year);
+    },
+  );
+});
+
 describe("weekDates", () => {
   it("rend les sept dates du lundi au dimanche, d'une année sur l'autre", () => {
     expect(weekDates("2026-12-28")).toEqual([
@@ -336,6 +351,7 @@ describe("dates invalides", () => {
   it.each([
     ["mondayOf", () => mondayOf("2026-02-30")],
     ["isoWeek", () => isoWeek("2026-02-30")],
+    ["isoWeekYear", () => isoWeekYear("2026-02-30")],
     ["weekDates", () => weekDates("2026-02-30")],
     ["weekDays (lundi)", () => weekDays("2026-02-30", "2026-11-18")],
     ["weekDays (aujourd'hui)", () => weekDays("2026-11-16", "2026-02-30")],
