@@ -41,19 +41,16 @@ export interface DockButton {
  * @param onUndo - Annule le dernier geste ; `undefined` laisse la barre sans « Annuler », pour un
  *   refus.
  * @param button - Le bouton du bas.
- * @param clock - La ligne sous le bouton : la date du jour et l'heure courante.
  */
 export function PunchDock({
   message,
   onUndo,
   button,
-  clock,
   palette,
 }: {
   message: string | null;
   onUndo: (() => void) | undefined;
   button: DockButton;
-  clock: string;
   palette: Palette;
 }) {
   return (
@@ -80,7 +77,6 @@ export function PunchDock({
         </View>
       )}
       <BottomButton {...button} palette={palette} />
-      <Text style={[styles.clock, { color: palette.muted }]}>{clock}</Text>
     </View>
   );
 }
@@ -156,5 +152,4 @@ const styles = StyleSheet.create({
   undoButton: { minHeight: TOUCH_HEIGHT, justifyContent: "center" },
   undo: { fontFamily: FONTS.textStrong, fontSize: 14 },
   secondary: { borderWidth: 1 },
-  clock: { fontFamily: FONTS.text, fontSize: 13, textAlign: "center" },
 });

@@ -1,7 +1,6 @@
 import { emptyDay, type PresenceDay } from "@badge-mie/week";
 import { describe, expect, it } from "vitest";
 import {
-  clockLine,
   CONFIRM_LABELS,
   DEPARTURE_TOO_EARLY,
   durationText,
@@ -252,14 +251,6 @@ describe("totalText", () => {
 describe("WEEK_TARGET_TEXT", () => {
   it("écrit après le total l'objectif de la semaine, « / 42 h 30 »", () => {
     expect(WEEK_TARGET_TEXT).toBe("/ 42 h 30");
-  });
-});
-
-describe("clockLine", () => {
-  it("écrit la date du jour et l'heure courante, séparées d'un point médian", () => {
-    expect(clockLine("2026-11-18", "09:05")).toBe(
-      "mercredi 18 novembre · 09:05",
-    );
   });
 });
 
