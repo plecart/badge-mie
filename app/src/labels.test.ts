@@ -17,6 +17,7 @@ import {
   SAVED,
   timeSpoken,
   totalSpoken,
+  TOTAL_SLOT_TEMPLATE,
   totalText,
   WEEK_TARGET_TEXT,
   weekHeaderLabel,
@@ -253,9 +254,14 @@ describe("totalText", () => {
     expect(totalText(minutes)).toBe(text);
   });
 
-  it("tient la place de « 0 h 00 » tant que la semaine se charge, sans saut au chargement", () => {
-    expect(totalText(null)).toHaveLength(totalText(0).length);
-  });
+  it.each([null, 0, 702, 2679, 5999])(
+    "tient le total %j dans la case du total, taillée sur « 00 h 00 »",
+    (minutes) => {
+      expect(totalText(minutes).length).toBeLessThanOrEqual(
+        TOTAL_SLOT_TEMPLATE.length,
+      );
+    },
+  );
 });
 
 describe("WEEK_TARGET_TEXT", () => {
@@ -298,6 +304,10 @@ describe("la lecture sous TalkBack d'une valeur encore inconnue", () => {
 });
 
 describe("la lecture sous TalkBack d'une valeur connue", () => {
+  it("lit toute la ligne d'un total connu, « Total 11 h 42 / 42 h 30 »", () => {
+    expect(totalSpoken("11 h 42")).toBe("Total 11 h 42 / 42 h 30");
+  });
+
   it.each([
     ["arrivee", "08:30", "Arrivée 08:30"],
     ["depart", "17:05", "Départ 17:05"],
@@ -309,7 +319,6 @@ describe("la lecture sous TalkBack d'une valeur connue", () => {
     ["une durée chiffrée", "8 h 35", durationSpoken],
     ["une durée en cours", "en cours", durationSpoken],
     ["la durée d'un jour sans aucune heure", "", durationSpoken],
-    ["un total connu", "11 h 42", totalSpoken],
   ])("laisse lire tel quel %s, « %s »", (_, shown, spoken) => {
     expect(spoken(shown)).toBeUndefined();
   });

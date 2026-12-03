@@ -211,11 +211,16 @@ export function weekHeaderLabel(monday: string, isCurrent: boolean): string {
   return isCurrent ? `${label}, ${THIS_WEEK}` : label;
 }
 
-/**
- * Le total d'une semaine qui se charge : la forme de « 0 h 00 », un « - » par chiffre, pour que la
- * ligne du total ne saute pas quand le total arrive (arrêt visuel de #42, 2026-12-03).
- */
+/** Le total d'une semaine qui se charge : la forme de « 0 h 00 », un « - » par chiffre. */
 const LOADING_TOTAL = `${MISSING} h ${MISSING}${MISSING}`;
+
+/**
+ * Le gabarit de la case du total : le plus large des totaux d'une semaine sous 100 h, chiffres à
+ * chasse fixe. La case en prend la largeur et y cale le total à droite, pour que
+ * {@link WEEK_TARGET_TEXT} ne bouge pas d'une semaine à l'autre (arrêt visuel de #42,
+ * 2026-12-03). Un total de 100 h ou plus, hors d'une semaine de travail, élargirait la case.
+ */
+export const TOTAL_SLOT_TEMPLATE = formatDuration(99 * 60);
 
 /**
  * Rend le total de la semaine, sur la ligne du total devant {@link WEEK_TARGET_TEXT}.
@@ -234,18 +239,17 @@ export function totalText(minutes: number | null): string {
 export const WEEK_TARGET_TEXT = `/ ${formatDuration(WEEK_TARGET_MINUTES)}`;
 
 /**
- * Rend ce que TalkBack lit de toute la ligne du total à la place de ce qu'elle affiche : la valeur,
- * texte imbriqué dans la ligne, n'a pas de libellé propre — un fragment imbriqué ne porte que son
- * rôle (`TextAttributes.h` de React Native, 0.88.1, lu le 2026-12-03).
+ * Rend ce que TalkBack lit de toute la ligne du total, un seul élément fait de trois textes — le
+ * mot, la case du total et l'objectif —, dont le gabarit invisible de la case ne doit pas se lire.
  *
  * @param shown - Ce qu'affiche le total, {@link totalText}.
- * @returns « Total en chargement / 42 h 30 » pour {@link LOADING_TOTAL} ; `undefined` sinon, la
- *   ligne se lisant telle qu'elle s'affiche.
+ * @returns « Total en chargement / 42 h 30 » pour {@link LOADING_TOTAL}, lu par son état plutôt
+ *   que par ses tirets (issue #57) ; « Total 11 h 42 / 42 h 30 » sinon.
  */
-export function totalSpoken(shown: string): string | undefined {
+export function totalSpoken(shown: string): string {
   return shown === LOADING_TOTAL
     ? `Total en chargement ${WEEK_TARGET_TEXT}`
-    : undefined;
+    : `Total ${shown} ${WEEK_TARGET_TEXT}`;
 }
 
 /**
