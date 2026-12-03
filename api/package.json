@@ -9,13 +9,13 @@
   "dependencies": {
     "@badge-mie/week": "*",
     "@neon/functions": "^0.11.0",
-    "hono": "^4.13.19",
+    "hono": "^4.13.23",
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@neon/config": "^1.14.6",
-    "@types/node": "^24.19.2",
+    "@neon/config": "^1.14.9",
+    "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
-    "neon": "^9.9.2"
+    "neon": "^9.10.1"
   }
 }
