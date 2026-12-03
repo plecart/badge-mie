@@ -4,7 +4,8 @@
  * point 7). Une heure se touche pour la corriger quand le jour se corrige (issue #4, critères
  * « Écran »). Un jour non travaillé a sa carte grisée ; celle d'aujourd'hui reste mise en évidence
  * (ADR-0001, « Propositions UX »). Une durée qui atteint la journée de travail s'écrit en vert
- * d'accent, et celle d'aujourd'hui en cours avance en direct en sautillant (issue #33).
+ * d'accent, et celle d'aujourd'hui en cours avance en direct en sautillant (issue #33). Sous
+ * TalkBack, une heure ou une durée qui affiche « - » se lit par son état (issue #57).
  */
 
 import {
@@ -24,7 +25,14 @@ import {
   useAnimatedValue,
   View,
 } from "react-native";
-import { durationText, editHint, MISSING, TIME_LABELS } from "./labels";
+import {
+  durationSpoken,
+  durationText,
+  editHint,
+  MISSING,
+  TIME_LABELS,
+  timeSpoken,
+} from "./labels";
 import type { TimeField } from "./punch";
 import {
   FONTS,
@@ -89,6 +97,7 @@ export function DayCard({
         presence && reachesWorkday(presence, now) ? palette.accent : palette.fg,
     },
   ];
+  const shownDuration = presence ? durationText(presence, now) : "";
   return (
     <View
       style={[
@@ -121,12 +130,13 @@ export function DayCard({
         />
       ))}
       {presence && now !== undefined && isLive(presence, now) ? (
-        <LiveDuration style={durationStyle}>
-          {durationText(presence, now)}
-        </LiveDuration>
+        <LiveDuration style={durationStyle}>{shownDuration}</LiveDuration>
       ) : (
-        <Text style={durationStyle}>
-          {presence && durationText(presence, now)}
+        <Text
+          style={durationStyle}
+          accessibilityLabel={durationSpoken(shownDuration)}
+        >
+          {shownDuration}
         </Text>
       )}
     </View>
@@ -173,8 +183,9 @@ function LiveDuration({
 }
 
 /**
- * Une case d'heure : son libellé, puis l'heure, ou « - » si elle manque. Touchable quand le jour
- * se corrige : son nom reste son texte visible, et l'indication d'accessibilité dit le geste.
+ * Une case d'heure : son libellé, puis l'heure, ou « - » si elle manque ; TalkBack lit l'heure, ou
+ * qu'elle n'est pas pointée ({@link timeSpoken}). Touchable quand le jour se corrige : l'indication
+ * d'accessibilité dit le geste.
  */
 function TimeSlot({
   field,
@@ -189,6 +200,7 @@ function TimeSlot({
   onEdit: (() => void) | undefined;
   palette: Palette;
 }) {
+  const shown = time ?? MISSING;
   return (
     <Pressable
       style={[
@@ -206,6 +218,7 @@ function TimeSlot({
       onPress={onEdit}
       disabled={onEdit === undefined}
       accessibilityRole={onEdit && "button"}
+      accessibilityLabel={timeSpoken(field, shown)}
       accessibilityHint={onEdit && editHint(field, day.date)}
     >
       <Text style={[styles.slotLabel, { color: palette.muted }]}>
@@ -217,7 +230,7 @@ function TimeSlot({
           { color: time === null ? palette.muted : palette.fg },
         ]}
       >
-        {time ?? MISSING}
+        {shown}
       </Text>
     </Pressable>
   );
