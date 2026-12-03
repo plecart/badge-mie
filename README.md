@@ -36,7 +36,9 @@ compte, et le minimum de pièces mobiles.
 - **Fait** : la [version 1.0.0](https://github.com/plecart/badge-mie/releases/tag/v1.0.0), du
   lundi au vendredi : l'API, l'application, le pointage hors ligne et l'APK ; puis la
   [version 1.1.1](https://github.com/plecart/badge-mie/releases/tag/v1.1.1) : la semaine sur
-  sept jours avec les jours fériés, et le widget Android.
+  sept jours avec les jours fériés, et le widget Android ; puis la
+  [version 1.2.0](https://github.com/plecart/badge-mie/releases/tag/v1.2.0) : la semaine qui
+  se change d'un glissement, le total lu sur l'objectif de 42 h 30 et des horaires alignés.
 - **À venir** : les congés posés dans un calendrier et un rappel quand un pointage manque.
 
 Le découpage vit dans les [issues](https://github.com/plecart/badge-mie/issues) et les
