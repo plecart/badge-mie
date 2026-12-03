@@ -11,7 +11,9 @@
  * (`./current-week`). On y pointe aujourd'hui en maintenant le bouton du bas, et on y corrige une
  * heure d'un jour passé ou d'aujourd'hui en la touchant (`./use-gestures`). Chaque geste passe par
  * la File d'envoi, que l'écran relance à son ouverture, au retour du réseau et au retour au premier
- * plan (issue #4, décision 8).
+ * plan (issue #4, décision 8). Tant qu'une semaine se charge, ses valeurs laissent place à des
+ * squelettes, qui pulsent ensemble tant que la semaine affichée se charge (`./Skeleton`, issue
+ * #42).
  */
 
 import {
@@ -52,12 +54,13 @@ import {
 import type { TimeField } from "./punch";
 import { PunchDock } from "./PunchDock";
 import { createSendQueue, justEmptied } from "./send-queue";
+import { SkeletonPulse } from "./Skeleton";
 import { FONTS, type Palette, TABULAR_NUMS, usePalette } from "./theme";
 import { useClock } from "./use-clock";
 import { useGestures } from "./use-gestures";
 import { useReduceMotion } from "./use-reduce-motion";
 import { refreshWidget } from "./widget-handler";
-import { loadWeek, type WeekView } from "./week-store";
+import { isLoading, loadWeek, type WeekView } from "./week-store";
 import { WEEK_ACTIONS, weekActionStep, type WeekStep } from "./week-swipe";
 import { WeekPager } from "./WeekPager";
 
@@ -208,22 +211,24 @@ export function WeekScreen({
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: palette.bg }]}>
-      <WeekPager
-        monday={monday}
-        onChange={setMonday}
-        renderPage={(page) => (
-          <WeekPage
-            monday={page}
-            view={page === monday ? view : NOT_LOADED}
-            isCurrent={isCurrentWeek(page, currentMonday)}
-            clock={clock}
-            pending={pending}
-            onEdit={gestures.edit}
-            onStep={step}
-            palette={palette}
-          />
-        )}
-      />
+      <SkeletonPulse active={isLoading(view)}>
+        <WeekPager
+          monday={monday}
+          onChange={setMonday}
+          renderPage={(page) => (
+            <WeekPage
+              monday={page}
+              view={page === monday ? view : NOT_LOADED}
+              isCurrent={isCurrentWeek(page, currentMonday)}
+              clock={clock}
+              pending={pending}
+              onEdit={gestures.edit}
+              onStep={step}
+              palette={palette}
+            />
+          )}
+        />
+      </SkeletonPulse>
 
       <PunchDock
         message={gestures.message}
@@ -279,6 +284,7 @@ function WeekPage({
   palette: Palette;
 }) {
   const days = view.days;
+  const loading = isLoading(view);
   // L'heure courante pour aujourd'hui, seul jour qui se compte en direct ; `undefined` pour un
   // autre, comme l'attend `dayMinutes`.
   const nowOn = (date: string) =>
@@ -365,6 +371,7 @@ function WeekPage({
               day={day}
               name={DAY_NAMES[index]}
               presence={presence}
+              loading={loading}
               now={nowOn(day.date)}
               // Jamais un jour futur, ni tant que la semaine n'est pas connue, même injoignable,
               // à la différence du pointage (`pressPunch`) : un jour passé a très probablement
