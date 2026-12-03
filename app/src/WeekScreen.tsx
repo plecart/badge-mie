@@ -44,6 +44,7 @@ import { DayCard } from "./DayCard";
 import {
   pendingText,
   SAVED,
+  TOTAL_LABEL,
   TOTAL_SLOT_TEMPLATE,
   totalSpoken,
   totalText,
@@ -54,7 +55,7 @@ import {
 import type { TimeField } from "./punch";
 import { PunchDock } from "./PunchDock";
 import { createSendQueue, justEmptied } from "./send-queue";
-import { SkeletonPulse } from "./Skeleton";
+import { Skeleton, SkeletonPulse } from "./Skeleton";
 import { FONTS, type Palette, TABULAR_NUMS, usePalette } from "./theme";
 import { useClock } from "./use-clock";
 import { useGestures } from "./use-gestures";
@@ -294,6 +295,8 @@ function WeekPage({
   const total =
     days && weekTotal(days.map((day) => dayMinutes(day, nowOn(day.jour))));
   const shownTotal = totalText(total);
+  // Le style du total, que prennent aussi le gabarit de sa case et son squelette.
+  const totalStyle = [styles.metaText, styles.totalValue];
 
   return (
     <>
@@ -327,25 +330,29 @@ function WeekPage({
             accessibilityLabel={totalSpoken(shownTotal)}
           >
             <Text style={[styles.metaText, { color: palette.muted }]}>
-              Total
+              {TOTAL_LABEL}
             </Text>
             {/* La case du total : le gabarit invisible lui donne sa largeur, le total s'y cale à
-                droite, et l'objectif qui la suit ne bouge plus d'une semaine à l'autre. */}
-            <View>
-              <Text style={[styles.metaText, styles.totalValue, styles.slot]}>
-                {TOTAL_SLOT_TEMPLATE}
-              </Text>
-              <Text
-                style={[
-                  styles.metaText,
-                  styles.totalValue,
-                  styles.slotValue,
-                  { color: palette.fg },
-                ]}
-              >
-                {shownTotal}
-              </Text>
-            </View>
+                droite, et l'objectif qui la suit ne bouge plus d'une semaine à l'autre. Tant que
+                la semaine se charge, un squelette du même gabarit tient sa place. */}
+            {loading ? (
+              <Skeleton
+                template={TOTAL_SLOT_TEMPLATE}
+                textStyle={totalStyle}
+                palette={palette}
+              />
+            ) : (
+              <View>
+                <Text style={[totalStyle, styles.slot]}>
+                  {TOTAL_SLOT_TEMPLATE}
+                </Text>
+                <Text
+                  style={[totalStyle, styles.slotValue, { color: palette.fg }]}
+                >
+                  {shownTotal}
+                </Text>
+              </View>
+            )}
             <Text style={[styles.metaText, { color: palette.muted }]}>
               {WEEK_TARGET_TEXT}
             </Text>

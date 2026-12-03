@@ -223,8 +223,15 @@ export function weekHeaderLabel(monday: string, isCurrent: boolean): string {
   return isCurrent ? `${label}, ${THIS_WEEK}` : label;
 }
 
-/** Le total d'une semaine qui se charge : la forme de « 0 h 00 », un « - » par chiffre. */
-const LOADING_TOTAL = `${MISSING} h ${MISSING}${MISSING}`;
+/**
+ * Le total d'une semaine dont rien n'est lu : la forme de « 0 h 00 », un « - » par chiffre. Il
+ * s'affiche quand elle est injoignable ; tant qu'elle se charge, la case du total porte à sa place
+ * un squelette (`./Skeleton`, issue #42).
+ */
+const MISSING_TOTAL = `${MISSING} h ${MISSING}${MISSING}`;
+
+/** Le mot devant le total de la semaine, sur la ligne du total comme dans sa lecture. */
+export const TOTAL_LABEL = "Total";
 
 /**
  * Le gabarit de la case du total : le plus large des totaux d'une semaine sous 100 h, chiffres à
@@ -237,11 +244,11 @@ export const TOTAL_SLOT_TEMPLATE = formatDuration(99 * 60);
 /**
  * Rend le total de la semaine, sur la ligne du total devant {@link WEEK_TARGET_TEXT}.
  *
- * @param minutes - Le total en minutes, `null` tant que la semaine se charge.
- * @returns Le total formaté (« 11 h 42 »), {@link LOADING_TOTAL} (« - h -- ») s'il est inconnu.
+ * @param minutes - Le total en minutes, `null` tant que rien n'est lu de la semaine.
+ * @returns Le total formaté (« 11 h 42 »), {@link MISSING_TOTAL} (« - h -- ») s'il est inconnu.
  */
 export function totalText(minutes: number | null): string {
-  return minutes === null ? LOADING_TOTAL : formatDuration(minutes);
+  return minutes === null ? MISSING_TOTAL : formatDuration(minutes);
 }
 
 /**
@@ -254,14 +261,15 @@ export const WEEK_TARGET_TEXT = `/ ${formatDuration(WEEK_TARGET_MINUTES)}`;
  * Rend ce que TalkBack lit de toute la ligne du total, un seul élément fait de trois textes — le
  * mot, la case du total et l'objectif —, dont le gabarit invisible de la case ne doit pas se lire.
  *
- * @param shown - Ce qu'affiche le total, {@link totalText}.
- * @returns « Total en chargement / 42 h 30 » pour {@link LOADING_TOTAL}, lu par son état plutôt
+ * @param shown - Le total, {@link totalText} : ce qu'affiche la case, ou {@link MISSING_TOTAL} quand
+ *   elle porte un squelette.
+ * @returns « Total en chargement / 42 h 30 » pour {@link MISSING_TOTAL}, lu par son état plutôt
  *   que par ses tirets (issue #57) ; « Total 11 h 42 / 42 h 30 » sinon.
  */
 export function totalSpoken(shown: string): string {
-  return shown === LOADING_TOTAL
-    ? `Total en chargement ${WEEK_TARGET_TEXT}`
-    : `Total ${shown} ${WEEK_TARGET_TEXT}`;
+  return shown === MISSING_TOTAL
+    ? `${loadingSpoken(TOTAL_LABEL)} ${WEEK_TARGET_TEXT}`
+    : `${TOTAL_LABEL} ${shown} ${WEEK_TARGET_TEXT}`;
 }
 
 /**
