@@ -101,3 +101,21 @@ context7 a rendu « Monthly quota exceeded » le 2026-11-18 ; les points de bibl
 - **§§ répercutés.** Corps de #1 : « Solution », stories 30 et 31, module « Écrans »,
   « Navigation », note du prototype dans « Notes complémentaires » et « Journal de spec ». À
   propager : #42 (critères et README), plan QA #8 (C14, C16).
+
+### 2026-12-03 — story 7 : « cette semaine » quitte l'écran, la ligne des dates prend l'accent
+
+**Décideur :** le mainteneur, à l'arrêt visuel de #42 (PR #63) · **Session :** `contradiction`
+
+- **Contradiction.** La story 7 donnait en exemple « 17 – 23 novembre · cette semaine », et #42
+  verrouillait « · cette semaine » en couleur d'accent au bout de la ligne des dates. Devant
+  l'écran, le mainteneur ne veut plus du mot affiché ; une marque visuelle peut rester, la date en
+  vert.
+- **Options.** (1a) Garder « · cette semaine ». (1b) Aucune forme : la mention visible est ce
+  que la story affirme. (2) Amender la story 7 et #42.
+- **Retenu : (2).** Sur la seule semaine en cours, la plage de dates s'affiche en couleur d'accent,
+  sans mention. « cette semaine » reste dans le libellé que TalkBack lit de l'en-tête : la couleur
+  seule ne dit rien à qui n'utilise pas l'écran (WCAG 1.4.1).
+- **§§ répercutés.** Corps de #1 : story 7 et « Journal de spec ». Corps et brief de #42 :
+  « Quoi construire », critère « Semaine en cours » (ex-« cette semaine »), décision « Écran tel
+  qu'esquissé », Notes et « Journal de spec ». Plans QA #8 et #12 : aucune case ne porte la
+  mention.

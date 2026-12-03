@@ -2,7 +2,6 @@ import { emptyDay, type PresenceDay } from "@badge-mie/week";
 import { describe, expect, it } from "vitest";
 import {
   CONFIRM_LABELS,
-  currentWeekMark,
   DEPARTURE_TOO_EARLY,
   durationSpoken,
   durationText,
@@ -319,16 +318,6 @@ describe("weekOverline", () => {
       expect(weekOverline(monday)).toBe(overline);
     },
   );
-});
-
-describe("currentWeekMark", () => {
-  it("termine la ligne des dates de la semaine en cours par « · cette semaine »", () => {
-    expect(currentWeekMark(true)).toBe(" · cette semaine");
-  });
-
-  it("laisse seule la ligne des dates d'une autre semaine", () => {
-    expect(currentWeekMark(false)).toBe("");
-  });
 });
 
 describe("weekHeaderLabel", () => {

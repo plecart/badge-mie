@@ -40,7 +40,6 @@ import { readWeek, TokenRejectedError, writeDay } from "./api";
 import { followCurrentWeek, isCurrentWeek } from "./current-week";
 import { DayCard } from "./DayCard";
 import {
-  currentWeekMark,
   pendingText,
   SAVED,
   totalSpoken,
@@ -252,8 +251,8 @@ export function WeekScreen({
  *
  * @param monday - Le lundi `AAAA-MM-JJ` de la semaine.
  * @param view - Ce qui est lu de la semaine.
- * @param isCurrent - Vrai pour la semaine en cours, dont « · cette semaine » termine la ligne des
- *   dates.
+ * @param isCurrent - Vrai pour la semaine en cours, dont la ligne des dates prend la couleur
+ *   d'accent.
  * @param clock - La date du jour et l'heure courante.
  * @param pending - Le nombre de jours en attente d'envoi, `null` tant que la file ne l'a pas dit.
  * @param onEdit - Ouvre la correction d'une heure d'un jour lu.
@@ -303,11 +302,13 @@ function WeekPage({
         <Text style={[styles.overline, { color: palette.muted }]}>
           {weekOverline(monday)}
         </Text>
-        <Text style={[styles.range, { color: palette.fg }]}>
+        <Text
+          style={[
+            styles.range,
+            { color: isCurrent ? palette.accent : palette.fg },
+          ]}
+        >
           {weekRangeLabel(monday)}
-          <Text style={{ color: palette.accent }}>
-            {currentWeekMark(isCurrent)}
-          </Text>
         </Text>
       </View>
 
