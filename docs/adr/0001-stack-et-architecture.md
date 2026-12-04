@@ -2,19 +2,20 @@
 
 **Statut :** Accepté (2026-11-18)
 **Date :** 2026-11-18
-**Décideur :** le mainteneur (seul utilisateur)
+**Décideur :** le mainteneur
 
 ## Contexte
 
-Badge Mie relève les horaires de présence d'**une seule personne** dans un bâtiment : une heure
-d'arrivée et une heure de départ par jour, du lundi au dimanche. Le samedi, le dimanche, les
-jours fériés et les jours de congé ne sont pas travaillés, mais restent pointables.
+Badge Mie relève les horaires de présence de **quelques personnes**, chacune les siennes, dans un
+bâtiment : une heure d'arrivée et une heure de départ par jour, du lundi au dimanche. Le samedi, le
+dimanche, les jours fériés et les jours de congé ne sont pas travaillés, mais restent pointables.
 
 Contraintes posées :
 
 - **Vite fait, très simple** : le minimum de fonctionnalités, le minimum de pièces mobiles.
 - **Mobile uniquement**, installé par **APK** (pas de store, pas de version web).
-- **Mono-utilisateur, sans authentification** : ni compte, ni écran de connexion.
+- **Plusieurs utilisateurs, sans authentification** : ni compte, ni écran de connexion ; chacun
+  est reconnu par son jeton (« Décision », point 3).
 - **Données stockées dans Neon** (Postgres managé), et **protégées** malgré l'absence d'auth.
 - À l'ouverture, l'écran montre la **semaine en cours** (7 lignes, du lundi au dimanche) et
   permet de pointer l'arrivée et le départ **en un geste**. Toute heure pointée reste
@@ -42,39 +43,55 @@ Il y a aussi des contraintes qui ne sont pas écrites mais qui pèsent sur le ch
 2. **Backend : une Neon Function** (Hono, Node.js) dans la région `aws-eu-central-1`, à côté de
    la base. Elle reçoit `DATABASE_URL` automatiquement. **L'application ne parle jamais
    directement à Postgres.**
-3. **Sécurité : un jeton fixe (« bearer »)**, aléatoire et long, connu seulement de la Function
-   (variable secrète) et du téléphone (stockage sécurisé, `expo-secure-store`). Il est **saisi
-   une fois au premier lancement**, et non compilé dans l'APK. La Function le compare en temps
-   constant et refuse toute requête sans le bon jeton.
+3. **Sécurité : un jeton (« bearer ») par utilisateur**, aléatoire et long, émis par le mainteneur
+   avec un script qui l'affiche une seule fois. La base n'en garde que l'empreinte SHA-256
+   (table `utilisateur`) ; le téléphone le garde dans son stockage sécurisé
+   (`expo-secure-store`). Il est **saisi une fois au premier lancement**, et non compilé dans
+   l'APK. La Function retrouve l'utilisateur par l'empreinte du jeton reçu et refuse (401) toute
+   requête dont le jeton est absent ou inconnu : un jeton inconnu ne crée jamais d'utilisateur.
+   Une requête ne lit et n'écrit que les données de l'utilisateur de son jeton.
 4. **Hors ligne : écriture locale d'abord, puis envoi.** Un pointage enregistre l'heure
    **du téléphone, au moment du geste**, dans un cache local. Il part ensuite vers l'API par une
    file d'attente rejouée au retour du réseau et à chaque ouverture de l'app. L'API est
    **idempotente** (un `PUT` par date, le dernier écrit l'emporte) : rejouer un envoi n'abîme rien.
-5. **Données : une table, une ligne par jour.**
+5. **Données : deux tables, les utilisateurs, et une ligne par utilisateur et par jour.**
 
 ```sql
+create table utilisateur (
+  id          bigint generated always as identity primary key,
+  nom         text not null unique,      -- pour le mainteneur, qui émet et tourne les jetons
+  empreinte   bytea not null unique,     -- SHA-256 du jeton ; le jeton lui-même n'est pas stocké
+  journee     smallint not null default 510
+              check (journee between 1 and 1440) -- durée de la journée de travail, en minutes
+);
+
 create table presence (
-  jour        date primary key,          -- la date complète ; le jour de la semaine s'en déduit
+  utilisateur bigint not null references utilisateur,
+  jour        date not null,             -- la date complète ; le jour de la semaine s'en déduit
   arrivee     time,                      -- heure locale (Europe/Paris), à la minute
   depart      time,
   conge       boolean not null default false, -- jour de congé posé par le calendrier
   modifie_le  timestamptz not null default now(),
+  primary key (utilisateur, jour),
   check (arrivee is null or depart is null or depart > arrivee)
 );
 ```
 
    Les jours fériés français ne se stockent pas : ils se calculent à partir de la date, dans
-   `week/`, sans réseau. Une journée de travail fait 8 h 30, et l'objectif de la semaine est de
-   42 h 30 (8 h 30 × 5). Un jour férié ou de congé qui tombe du lundi au vendredi compte 8 h 30
-   s'il n'est pas pointé ; pointé, il compte comme un jour normal, ses heures réelles. Un samedi
-   ou un dimanche, même férié ou en congé, est un jour de week-end : il ne compte aucun crédit,
-   seulement ses heures pointées.
+   `week/`, sans réseau. La durée d'une journée de travail est un réglage de chaque utilisateur
+   (`journee`, en minutes, 8 h 30 par défaut), qu'il change dans l'écran Réglages de l'app.
+   L'objectif de la semaine vaut toujours cinq journées (42 h 30 avec la journée par défaut). Un
+   jour férié ou de congé qui tombe du lundi au vendredi compte une journée s'il n'est pas pointé ;
+   pointé, il compte comme un jour normal, ses heures réelles. Un samedi ou un dimanche, même férié
+   ou en congé, est un jour de week-end : il ne compte aucun crédit, seulement ses heures pointées.
 
-6. **API : deux routes.**
+6. **API : quatre routes**, chacune sur les seules données de l'utilisateur du jeton.
    - `GET /semaines/:lundi` rend les 7 jours de la semaine, du lundi au dimanche (les jours vides
      ont des heures nulles).
    - `PUT /jours/:date` avec `{ arrivee, depart, conge }` crée ou remplace la ligne du jour, quel
      que soit le jour de la semaine.
+   - `GET /reglages` rend les réglages de l'utilisateur, `{ journee }` (en minutes).
+   - `PUT /reglages` avec `{ journee }` les remplace.
 
 ## Options étudiées
 
@@ -122,9 +139,9 @@ ligne). Écarté, car l'APK est une contrainte.
 
 #### A. Neon Function + jeton fixe — **retenue**
 
-**Pour :** un seul fournisseur ; la Function tourne à côté de la base ; les identifiants Postgres
-ne quittent jamais le serveur ; le jeton, s'il fuit, ne donne accès qu'aux deux routes, jamais
-à la base.
+**Pour :** un seul fournisseur ; la Function tourne à côté de la base ; les identifiants Postgres ne
+quittent jamais le serveur ; un jeton, s'il fuit, ne donne accès qu'aux routes de l'API et aux
+seules données de son utilisateur, jamais à la base.
 **Contre :** Neon Functions n'est disponible que dans quatre régions ; le projet Neon doit être
 créé en `aws-eu-central-1`.
 
@@ -150,7 +167,7 @@ fichier a la base entière. Écartée sans appel.
 |---|---|---|
 | En ligne seulement | Zéro code de synchronisation | Pointage perdu ou retardé sans réseau ; l'heure enregistrée serait celle du serveur, pas celle du geste |
 | **Local d'abord + file idempotente — retenue** | Le pointage ne se perd jamais ; l'heure est celle du geste | Une file locale et sa relance, à écrire et tester |
-| Synchronisation bidirectionnelle (SQLite local, résolution de conflits) | Robuste sur plusieurs appareils | Inutile pour un seul utilisateur sur un seul téléphone |
+| Synchronisation bidirectionnelle (SQLite local, résolution de conflits) | Robuste sur plusieurs appareils | Inutile : chaque utilisateur pointe depuis un seul téléphone |
 
 ## Analyse des compromis
 
@@ -158,9 +175,11 @@ fichier a la base entière. Écartée sans appel.
   skills de design, mais l'installation de la boîte à outils Android sous Windows coûte plus que
   ce gain. Expo l'emporte parce que l'APK sort du cloud.
 - **Jeton fixe ou authentification.** Le jeton n'est pas une authentification au sens utilisateur.
-  C'est une **clé d'API**. Dans le pire cas, s'il fuit, on lit et modifie des horaires, jamais la
-  base. Ce risque est accepté, à deux conditions : le jeton n'est pas dans l'APK (il est saisi au
-  premier lancement) et on peut le **tourner** (changer le secret de la Function, puis le ressaisir).
+  C'est une **clé d'API** : il désigne un utilisateur sans prouver qui le tient. Dans le pire cas,
+  un jeton qui fuit fait lire et modifier les horaires de son utilisateur, jamais ceux des autres
+  ni la base. Ce risque est accepté, à deux conditions : le jeton n'est pas dans l'APK (il est
+  saisi au premier lancement) et on peut le **tourner** (le script en émet un nouveau pour le même
+  utilisateur, puis on le ressaisit).
 - **Hors ligne.** La file locale est la seule complexité ajoutée au-delà du strict minimum. Elle
   est retenue parce que le pointage à l'entrée du bâtiment est le cas d'usage principal, et aussi
   celui où le réseau manque le plus.
@@ -183,8 +202,8 @@ fichier a la base entière. Écartée sans appel.
 **À revoir si le besoin change :**
 - Plusieurs arrivées et départs par jour (pauses), ce qui demanderait une table d'événements au
   lieu d'une ligne par jour.
-- Plusieurs utilisateurs : il faudrait alors une vraie authentification, et le jeton fixe ne
-  suffirait plus.
+- Une vraie authentification (comptes, connexion) : le jeton désigne un utilisateur sans prouver
+  qui le tient.
 - Pointage automatique par géorepérage : écarté pour l'instant (permissions de localisation en
   arrière-plan, batterie, fiabilité).
 

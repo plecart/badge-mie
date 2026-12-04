@@ -10,7 +10,7 @@ Ordre de normativité : **en cas de contradiction, le rang le plus haut l'emport
 
 | Rang | Fichier | Portée | Où s'inscrit un amendement |
 |---|---|---|---|
-| 1 | `docs/adr/0001-stack-et-architecture.md` | stack, architecture, sécurité (jeton fixe), modèle de données, API, comportement hors ligne, variante d'écran retenue (« Pouce ») | le § concerné ; une décision qui le remplace passe par un nouvel ADR (`docs/adr/000N-…`) qui marque l'ancien « Remplacé » |
+| 1 | `docs/adr/0001-stack-et-architecture.md` | stack, architecture, sécurité (un jeton par utilisateur), modèle de données, API, comportement hors ligne, variante d'écran retenue (« Pouce ») | le § concerné ; une décision qui le remplace passe par un nouvel ADR (`docs/adr/000N-…`) qui marque l'ancien « Remplacé » |
 | 1 | `docs/adr/0002-widget-android.md` | la bibliothèque du widget Android et son fonctionnement : pointage hors de l'app ouverte, état armé et retour seul, mise à jour depuis l'app | le § concerné ; une décision qui le remplace passe par un nouvel ADR (`docs/adr/000N-…`) qui marque l'ancien « Remplacé » |
 | n | issues GitHub ouvertes | découpage et planification, **dérivés** des rangs supérieurs | le corps de l'issue, jamais un commentaire — voir `repercussions` |
 
@@ -49,9 +49,9 @@ Lues par `cycle-pr`, `execution-qa` et la génération de CI. `n/a` = étape abs
 ## Périmètre
 - domaines (nom métier → chemin) — servent aussi de thèmes/milestones à `triage` :
   - Pointage : `app/` — l'écran de la semaine, le bouton de pointage, l'édition d'une heure, la file hors ligne, le widget d'écran d'accueil
-  - Données : `api/`, `week/`, `neon.ts`, schéma SQL — la Neon Function, le jeton, la table `presence`, le Calendrier de semaine
+  - Données : `api/`, `week/`, `neon.ts`, schéma SQL — la Neon Function, les jetons, les tables `utilisateur` et `presence`, le Calendrier de semaine
 - zones sensibles (arrêt humain — cadence dans `.claude/rules/contraintes.md`) : écrans à valider visuellement
-- hors périmètre : iOS, version web, publication sur un store, plusieurs utilisateurs ou authentification, pointage automatique par géorepérage
+- hors périmètre : iOS, version web, publication sur un store, authentification (comptes, connexion), pointage automatique par géorepérage
 - surfaces exposées — ce que la QA a le droit de vérifier :
   interface mobile Android, API HTTP, persistance
 - surfaces visibles par un utilisateur : interface mobile Android

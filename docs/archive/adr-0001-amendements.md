@@ -226,3 +226,53 @@ de la vague autour de #20)
   - À propager à #20 après le merge : le build de développement par EAS et le profil
     `development` d'`app/eas.json`.
   - La commande `run local` de `pipeline.config.md` change avec le widget, dans #20.
+
+## Contexte, Décision (points 3, 5 et 6) et Conséquences — plusieurs utilisateurs, un jeton chacun
+
+**Date :** 2026-12-04 · **Décideur :** le mainteneur · **Session :** `vers-issues` (plusieurs
+utilisateurs)
+
+- **Contradiction.**
+  - Avant : « Mono-utilisateur, sans authentification : ni compte, ni écran de connexion. »
+    (§ Contexte) ; « Plusieurs utilisateurs : il faudrait alors une vraie authentification, et le
+    jeton fixe ne suffirait plus. » (§ Conséquences, « À revoir si le besoin change ») ; « Une
+    journée de travail fait 8 h 30, et l'objectif de la semaine est de 42 h 30 (8 h 30 × 5). »
+    (§ Décision, point 5).
+  - Décision : l'application sert plusieurs personnes. Sans revoir l'authentification, un jeton
+    différent donne des données différentes, et la base est migrée en conséquence. Un jeton
+    inconnu est refusé. La durée de la journée devient un réglage de chaque utilisateur, changé
+    dans un écran Réglages de l'app ; l'objectif de la semaine reste cinq journées.
+- **Options.**
+  - (1a) Rester à un seul utilisateur. Écartée : c'est le besoin.
+  - (1b) Une instance par personne (une branche Neon et une Function chacune, chacune son
+    jeton) : l'ADR resterait vrai instance par instance, sans migration. Écartée : une instance à
+    tenir par personne, l'adresse de l'API à saisir en plus du jeton, et rien pour régler la
+    journée.
+  - (2) Amender.
+- **Retenu : (2).**
+  - Un jeton par utilisateur, émis par le mainteneur avec un script ; la base n'en garde que
+    l'empreinte SHA-256 ; un jeton inconnu rend 401 et ne crée jamais d'utilisateur. Le risque
+    d'un jeton qui fuit reste celui de l'ADR, borné aux données de son utilisateur.
+  - `presence` est clée par (utilisateur, jour) ; une table `utilisateur` porte l'empreinte et la
+    journée. La migration rattache les données existantes à un premier utilisateur dont le jeton
+    est le jeton actuel : le téléphone en service n'a rien à ressaisir.
+  - La journée (8 h 30 par défaut) est un réglage de chaque utilisateur, gardé en base avec lui,
+    lu et écrit par `GET` et `PUT /reglages`. L'objectif de la semaine vaut toujours cinq
+    journées. Écartés par le mainteneur : deux valeurs indépendantes, ou la journée multipliée
+    par un nombre de jours travaillés ; un réglage fixé à l'émission du jeton, sans écran.
+  - Amendé en place, et non par un nouvel ADR : la décision change des §§, pas l'architecture
+    entière, comme les amendements précédents.
+- **§§ répercutés.**
+  - ADR-0001 : en-tête (« Décideur »), § Contexte, § Décision (points 3, 5 et 6), § Options
+    étudiées (Accès aux données, A ; Comportement hors ligne), § Analyse des compromis,
+    § Conséquences.
+  - `pipeline.config.md` : portée de l'ADR-0001, domaine Données, hors périmètre.
+  - Parcourus sans changement : ADR-0002 (le widget lit le jeton dans `expo-secure-store`,
+    toujours vrai), `CLAUDE.md`, `CONTRIBUTING.md`. Le `README` décrit l'app livrée : il change
+    avec les PR qui livrent la fonctionnalité.
+  - À propager aux issues après le merge : #1 (§ Solution, story 8, modèle de données, § Hors
+    périmètre), #26 (migration de `conge`, crédit lu dans `WORKDAY_MINUTES`), #8 et #12 (schéma
+    décrit par C4).
+  - Code devenu faux, traité par les issues à venir : la garde du jeton unique (`JETON_API`), la
+    clé de `presence`, `WORKDAY_MINUTES` et `WEEK_TARGET_MINUTES` dans `week/`, le cache local et
+    la File d'envoi de l'app, qui ne sont pas séparés par jeton.
