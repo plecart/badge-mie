@@ -257,6 +257,23 @@ describe("openSpace — reprise des anciennes clés", () => {
     },
   );
 
+  it("ne reprend les anciennes clés qu'une fois, dans l'espace du premier jeton, quand deux jetons s'ouvrent ensemble", async () => {
+    // Chaque lecture rend la main avant de répondre : deux reprises liraient chacune l'ancienne
+    // File d'envoi avant que l'une la retire.
+    const device = lateReadStorage();
+    await device.setItem("file-envoi", JSON.stringify({ [A_DAY.jour]: A_DAY }));
+
+    const [spaceOfA, spaceOfB] = await Promise.all([
+      openSpace(device, TOKEN_A, sha256),
+      openSpace(device, TOKEN_B, sha256),
+    ]);
+
+    expect({
+      pendingOfA: await readPendingDays(spaceOfA),
+      pendingOfB: await readPendingDays(spaceOfB),
+    }).toEqual({ pendingOfA: [A_DAY], pendingOfB: [] });
+  });
+
   it("n'ouvre pas l'espace tant que la reprise échoue, et la retente à l'ouverture suivante", async () => {
     const device = await legacyDevice();
     const flaky = interruptedAt(device, "removeItem");
