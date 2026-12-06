@@ -47,9 +47,12 @@ export function isLoading(view: WeekView): boolean {
   return view.days === null && !view.unreachable;
 }
 
+/** Le début de la clé de stockage de chaque semaine. */
+export const WEEK_KEY_PREFIX = "semaine:";
+
 /** La clé de stockage d'une semaine : une par lundi. */
 function keyOf(monday: string): string {
-  return `semaine:${monday}`;
+  return `${WEEK_KEY_PREFIX}${monday}`;
 }
 
 /**

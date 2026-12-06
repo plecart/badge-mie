@@ -17,7 +17,7 @@ import { DayRejectedError, TokenRejectedError } from "./api";
 import { type KeyValueStorage, saveDay } from "./week-store";
 
 /** La clé de stockage de la file, distincte de celles des semaines. */
-const KEY = "file-envoi";
+export const QUEUE_KEY = "file-envoi";
 
 /** Les entrées de la file, par date `AAAA-MM-JJ`. */
 type Entries = Map<string, PresenceDay>;
@@ -53,9 +53,30 @@ function parseEntries(text: string | null): Entries {
   );
 }
 
+/** Le texte rangé de la file : un objet JSON indexé par date. */
+function serialize(entries: Entries): string {
+  return JSON.stringify(Object.fromEntries(entries));
+}
+
 /** Lit les entrées de la file rangée dans `storage`. */
 async function readEntries(storage: KeyValueStorage): Promise<Entries> {
-  return parseEntries(await storage.getItem(KEY));
+  return parseEntries(await storage.getItem(QUEUE_KEY));
+}
+
+/**
+ * Fusionne deux textes rangés de la file, jour par jour : chaque entrée de `newer`, et celles
+ * d'`older` dont le jour n'y est pas. Chacun se lit comme la file rangée : un texte absent ou
+ * illisible compte comme une file vide, une entrée invalide comme absente.
+ *
+ * @param older - Le texte de la file la plus ancienne, ou `null`.
+ * @param newer - Le texte de la file la plus récente, qui l'emporte, ou `null`.
+ * @returns Le texte de la file fusionnée.
+ */
+export function mergeQueues(
+  older: string | null,
+  newer: string | null,
+): string {
+  return serialize(new Map([...parseEntries(older), ...parseEntries(newer)]));
 }
 
 /**
@@ -178,7 +199,7 @@ export function createSendQueue({
     const done = previous.then(async () => {
       const entries = await readEntries(storage);
       change(entries);
-      await storage.setItem(KEY, JSON.stringify(Object.fromEntries(entries)));
+      await storage.setItem(QUEUE_KEY, serialize(entries));
       return entries.size;
     });
     // Une écriture qui échoue ne bloque pas les suivantes.
