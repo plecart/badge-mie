@@ -1,42 +1,70 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { PresenceDay } from "@badge-mie/week";
-import type { Hono } from "hono";
 import { createApp } from "./app";
 
-const TOKEN = "jeton-de-test";
-const AUTHORIZED = { Authorization: `Bearer ${TOKEN}` };
+/** Les jetons des deux utilisateurs du dépôt factice : A, l'utilisateur 1, et B, le 2. */
+const TOKEN_A = "jeton-de-a";
+const TOKEN_B = "jeton-de-b";
 
-/**
- * Une application sur un dépôt factice en mémoire, une ligne par date, rempli de `days`. Le dépôt
- * rend toutes ses lignes quelle que soit la plage demandée, et note chaque plage lue et chaque
- * journée écrite.
- */
-function appWith(days: PresenceDay[] = []) {
-  const rows = new Map(days.map((day) => [day.jour, day]));
-  const reads: [string, string][] = [];
-  const writes: PresenceDay[] = [];
-  const app = createApp({
-    token: TOKEN,
-    repository: {
-      readDays: async (from, to) => {
-        reads.push([from, to]);
-        return [...rows.values()];
-      },
-      writeDay: async (day) => {
-        writes.push(day);
-        rows.set(day.jour, day);
-      },
-    },
-  });
-  return { app, reads, writes };
+/** L'en-tête `Authorization` qui présente un jeton. */
+function bearer(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}` };
+}
+
+/** L'en-tête de A, par défaut sur chaque requête. */
+const AUTHORIZED = bearer(TOKEN_A);
+
+type App = ReturnType<typeof createApp>;
+
+/** L'empreinte SHA-256 d'un jeton, en hexadécimal : la clé d'un utilisateur du dépôt factice. */
+function fingerprintOf(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
 /**
- * Envoie `body` en `PUT /jours/:date`, avec le bon jeton par défaut : un texte tel quel, toute
+ * Une application sur un dépôt factice en mémoire. Il connaît deux utilisateurs par l'empreinte
+ * de leur jeton, A ({@link TOKEN_A}) et B ({@link TOKEN_B}), et range une ligne par utilisateur et
+ * par date ; `days` remplit celles de A. Il rend toutes les lignes de l'utilisateur quelle que soit
+ * la plage demandée, et note chaque empreinte cherchée, chaque plage lue et chaque journée écrite.
+ */
+function appWith(days: PresenceDay[] = []) {
+  const users = new Map([
+    [fingerprintOf(TOKEN_A), 1],
+    [fingerprintOf(TOKEN_B), 2],
+  ]);
+  const rows = new Map([
+    [1, new Map(days.map((day) => [day.jour, day]))],
+    [2, new Map<string, PresenceDay>()],
+  ]);
+  const lookups: string[] = [];
+  const reads: [string, string][] = [];
+  const writes: PresenceDay[] = [];
+  const app = createApp({
+    repository: {
+      findUser: async (fingerprint) => {
+        lookups.push(fingerprint.toString("hex"));
+        return users.get(fingerprint.toString("hex")) ?? null;
+      },
+      readDays: async (user, from, to) => {
+        reads.push([from, to]);
+        return [...rows.get(user)!.values()];
+      },
+      writeDay: async (user, day) => {
+        writes.push(day);
+        rows.get(user)!.set(day.jour, day);
+      },
+    },
+  });
+  return { app, lookups, reads, writes };
+}
+
+/**
+ * Envoie `body` en `PUT /jours/:date`, avec le jeton de A par défaut : un texte tel quel, toute
  * autre valeur encodée en JSON.
  */
 function put(
-  app: Hono,
+  app: App,
   date: string,
   body: unknown,
   headers: Record<string, string> = AUTHORIZED,
@@ -48,39 +76,67 @@ function put(
   });
 }
 
-/** Lit les journées de la semaine du lundi `monday` par `GET /semaines/:lundi`. */
-async function weekOf(app: Hono, monday: string): Promise<PresenceDay[]> {
-  const response = await app.request(`/semaines/${monday}`, {
-    headers: AUTHORIZED,
-  });
+/** Lit les journées de la semaine du lundi `monday` par `GET /semaines/:lundi`, en A par défaut. */
+async function weekOf(
+  app: App,
+  monday: string,
+  headers: Record<string, string> = AUTHORIZED,
+): Promise<PresenceDay[]> {
+  const response = await app.request(`/semaines/${monday}`, { headers });
   return response.json();
 }
 
+/** Les heures d'une journée complète, valides. */
+const FULL_DAY = { arrivee: "08:30", depart: "17:00" };
+
 describe("garde du jeton", () => {
-  it.each([
+  // Les critères « API, garde » de l'issue #68 : chaque refus, sur chaque route.
+  describe.each([
     ["sans en-tête Authorization", {}],
-    ["avec un mauvais jeton", { Authorization: "Bearer autre-jeton" }],
-    ["avec le schéma Basic", { Authorization: `Basic ${TOKEN}` }],
-    ["avec Bearer sans valeur", { Authorization: "Bearer" }],
-    ["avec le jeton sans schéma", { Authorization: TOKEN }],
-    ["avec le schéma en minuscules", { Authorization: `bearer ${TOKEN}` }],
-    ["avec deux espaces", { Authorization: `Bearer  ${TOKEN}` }],
-    [
-      "avec le jeton tronqué",
-      { Authorization: `Bearer ${TOKEN.slice(0, -1)}` },
-    ],
-    ["avec le jeton prolongé", { Authorization: `Bearer ${TOKEN}x` }],
-  ])("rend 401 %s", async (_, headers) => {
-    const response = await appWith().app.request("/semaines/2026-11-16", {
-      headers,
-    });
-    expect(response.status).toBe(401);
-    expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
+    ["avec un autre schéma que Bearer", { Authorization: `Basic ${TOKEN_A}` }],
+    ["avec un jeton dont aucune empreinte n'est en base", bearer("inconnu")],
+  ])("%s", (_, headers) => {
+    it.each([
+      ["GET /semaines/2026-11-30", "/semaines/2026-11-30", {}],
+      [
+        "PUT /jours/2026-12-01",
+        "/jours/2026-12-01",
+        { method: "PUT", body: JSON.stringify(FULL_DAY) },
+      ],
+      ["une route inconnue", "/inconnue", {}],
+    ])(
+      "rend 401 sur %s, sans lire ni écrire les présences",
+      async (_, path, init) => {
+        const { app, reads, writes } = appWith();
+        const response = await app.request(path, { ...init, headers });
+        expect(response.status).toBe(401);
+        expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
+        expect({ reads, writes }).toEqual({ reads: [], writes: [] });
+      },
+    );
   });
 
-  it("rend 401 sur une route inconnue sans jeton", async () => {
-    const response = await appWith().app.request("/inconnue");
+  it.each([
+    ["avec Bearer sans valeur", { Authorization: "Bearer" }],
+    ["avec le jeton sans schéma", { Authorization: TOKEN_A }],
+    ["avec le schéma en minuscules", { Authorization: `bearer ${TOKEN_A}` }],
+    ["avec deux espaces", { Authorization: `Bearer  ${TOKEN_A}` }],
+    ["avec une espace dans le jeton", { Authorization: `Bearer ${TOKEN_A} x` }],
+  ])("rend 401 %s, sans chercher d'utilisateur", async (_, headers) => {
+    const { app, lookups } = appWith();
+    const response = await app.request("/semaines/2026-11-16", { headers });
     expect(response.status).toBe(401);
+    expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
+    expect(lookups).toEqual([]);
+  });
+
+  it("cherche l'utilisateur par l'empreinte SHA-256 du jeton reçu", async () => {
+    const { app, lookups } = appWith();
+    await app.request("/semaines/2026-11-16", { headers: bearer("inconnu") });
+    expect(lookups).toEqual([
+      // SHA-256 de « inconnu » en UTF-8, calculée hors du test (`sha256sum`, puis `hashlib`).
+      "d5b7f78a77e704ed2d3ec3780a2cc255c3f8cf182a784d8b03a61033638941fd",
+    ]);
   });
 
   it("rend 401 sans jeton avant de valider le lundi", async () => {
@@ -88,11 +144,61 @@ describe("garde du jeton", () => {
     expect(response.status).toBe(401);
   });
 
-  it("laisse passer le bon jeton : une route inconnue rend alors 404", async () => {
+  it("laisse passer un jeton connu : une route inconnue rend alors 404", async () => {
     const response = await appWith().app.request("/inconnue", {
       headers: AUTHORIZED,
     });
     expect(response.status).toBe(404);
+  });
+});
+
+describe("séparation des utilisateurs", () => {
+  /** Les heures que A, puis B, écrivent le mardi 2026-12-01. */
+  const HOURS_A = { arrivee: "08:00", depart: "16:30" };
+  const HOURS_B = { arrivee: "09:15", depart: "17:45" };
+
+  /** Le mardi 2026-12-01 tel que `GET /semaines/2026-11-30` le rend au porteur du jeton. */
+  async function tuesdayOf(app: App, token: string) {
+    const week = await weekOf(app, "2026-11-30", bearer(token));
+    return week.find(({ jour }) => jour === "2026-12-01");
+  }
+
+  it.each([
+    ["A", "B", TOKEN_A, TOKEN_B],
+    ["B", "A", TOKEN_B, TOKEN_A],
+  ])(
+    "un PUT /jours/2026-12-01 de %s ne change pas ce que GET /semaines/2026-11-30 rend à %s",
+    async (_, __, writer, reader) => {
+      const { app } = appWith();
+      expect(
+        (await put(app, "2026-12-01", HOURS_A, bearer(writer))).status,
+      ).toBe(204);
+      expect(await tuesdayOf(app, reader)).toEqual({
+        jour: "2026-12-01",
+        arrivee: null,
+        depart: null,
+      });
+      expect(await tuesdayOf(app, writer)).toEqual({
+        jour: "2026-12-01",
+        ...HOURS_A,
+      });
+    },
+  );
+
+  it("un PUT de B sur le jour déjà écrit par A ne change pas ce que lit A", async () => {
+    const { app } = appWith();
+    await put(app, "2026-12-01", HOURS_A, bearer(TOKEN_A));
+    expect(
+      (await put(app, "2026-12-01", HOURS_B, bearer(TOKEN_B))).status,
+    ).toBe(204);
+    expect(await tuesdayOf(app, TOKEN_A)).toEqual({
+      jour: "2026-12-01",
+      ...HOURS_A,
+    });
+    expect(await tuesdayOf(app, TOKEN_B)).toEqual({
+      jour: "2026-12-01",
+      ...HOURS_B,
+    });
   });
 });
 
@@ -136,9 +242,6 @@ describe("GET /semaines/:lundi", () => {
   });
 });
 
-/** Les heures d'une journée complète, valides. */
-const FULL_DAY = { arrivee: "08:30", depart: "17:00" };
-
 describe("PUT /jours/:date", () => {
   it.each([
     ["complète", FULL_DAY],
@@ -180,13 +283,6 @@ describe("PUT /jours/:date", () => {
       arrivee: null,
       depart: null,
     });
-  });
-
-  it("rend 401 sans jeton, sans rien écrire", async () => {
-    const { app, writes } = appWith();
-    const response = await put(app, "2026-11-18", FULL_DAY, {});
-    expect(response.status).toBe(401);
-    expect(writes).toEqual([]);
   });
 
   it.each([
