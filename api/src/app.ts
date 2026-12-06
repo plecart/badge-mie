@@ -3,7 +3,7 @@
  * l'environnement ni l'horloge : ce dont elle dépend arrive en argument de {@link createApp}.
  */
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   departureFollowsArrival,
   isIsoDate,
@@ -14,56 +14,81 @@ import {
 } from "@badge-mie/week";
 import { Hono, type MiddlewareHandler } from "hono";
 
-/** L'accès aux présences, injecté : l'application ne connaît pas la base. */
+/**
+ * L'accès aux utilisateurs et à leurs présences, injecté : l'application ne connaît pas la base.
+ * Un utilisateur s'y désigne par son identifiant, que seul {@link PresenceRepository.findUser}
+ * donne.
+ */
 export interface PresenceRepository {
   /**
-   * Rend les journées enregistrées entre deux dates `AAAA-MM-JJ`, bornes comprises ; un jour sans
-   * ligne n'y figure pas.
+   * Rend l'identifiant de l'utilisateur dont le jeton a cette empreinte, ou `null` si aucun ne la
+   * porte. Ne crée jamais d'utilisateur.
+   *
+   * @param fingerprint - L'empreinte SHA-256 du jeton, 32 octets.
    */
-  readDays(from: string, to: string): Promise<PresenceDay[]>;
+  findUser(fingerprint: Buffer): Promise<number | null>;
   /**
-   * Crée ou remplace la ligne du jour `day.jour` par les heures de `day` : rejouée, l'écriture
-   * laisse le même état. Deux heures `null` laissent une ligne aux heures nulles, que la lecture
-   * rend telle quelle.
+   * Rend les journées de l'utilisateur enregistrées entre deux dates `AAAA-MM-JJ`, bornes
+   * comprises ; un jour sans ligne n'y figure pas.
+   */
+  readDays(user: number, from: string, to: string): Promise<PresenceDay[]>;
+  /**
+   * Crée ou remplace la ligne de l'utilisateur au jour `day.jour` par les heures de `day` :
+   * rejouée, l'écriture laisse le même état. Deux heures `null` laissent une ligne aux heures
+   * nulles, que la lecture rend telle quelle.
    *
    * Précondition : `day` a passé les contrôles de `PUT /jours/:date` (voir {@link createApp}).
    */
-  writeDay(day: PresenceDay): Promise<void>;
+  writeDay(user: number, day: PresenceDay): Promise<void>;
 }
 
-/** Empreinte SHA-256 : deux textes de longueurs quelconques se comparent à longueur égale. */
-function sha256(text: string): Buffer {
-  return createHash("sha256").update(text).digest();
+/** Ce que la garde pose sur le contexte d'une requête admise : l'identifiant de son utilisateur. */
+type UserEnv = { Variables: { user: number } };
+
+/** `Bearer <jeton>` : le schéma exact, une seule espace, un jeton non vide et sans espace. */
+const BEARER = /^Bearer (\S+)$/;
+
+/** L'empreinte SHA-256 d'un jeton, sur ses octets UTF-8 : celle que garde la table `utilisateur`. */
+function sha256(token: string): Buffer {
+  return createHash("sha256").update(token).digest();
 }
 
 /**
- * Garde du jeton : un en-tête `Authorization` qui n'est pas exactement `Bearer <token>` rend 401,
- * qu'il manque, porte un autre schéma, une autre valeur ou une autre forme. Les deux en-têtes se
- * comparent en temps constant, par leurs empreintes SHA-256.
+ * Garde du jeton : l'en-tête `Authorization` doit être exactement `Bearer <jeton>`, et l'empreinte
+ * SHA-256 du jeton celle d'un utilisateur du dépôt, qui devient l'utilisateur de la requête. Sinon
+ * — en-tête absent, autre schéma, autre forme ou empreinte inconnue — 401, avant toute lecture ou
+ * écriture des présences ; une forme fautive n'atteint pas le dépôt.
  *
- * @param token - Le jeton fixe attendu.
+ * Le dépôt compare des empreintes, jamais des jetons : une comparaison qui s'arrête au premier
+ * octet différent ne renseigne que sur l'empreinte, que l'appelant ne peut pas choisir octet par
+ * octet. C'est ce qui dispense d'une comparaison en temps constant.
  */
-function requireToken(token: string): MiddlewareHandler {
-  const expected = sha256(`Bearer ${token}`);
+function requireUser(
+  repository: PresenceRepository,
+): MiddlewareHandler<UserEnv> {
   return async (c, next) => {
-    const received = sha256(c.req.header("Authorization") ?? "");
-    if (!timingSafeEqual(received, expected)) {
+    const token = BEARER.exec(c.req.header("Authorization") ?? "")?.[1];
+    const user =
+      token === undefined ? null : await repository.findUser(sha256(token));
+    if (user === null) {
       return c.text("Unauthorized", 401, { "WWW-Authenticate": "Bearer" });
     }
+    c.set("user", user);
     await next();
   };
 }
 
 /**
- * Rend les journées d'une semaine du lundi au dimanche, une par jour : le dépôt ne rend que les
- * jours qui ont une ligne, les autres prennent des heures `null`.
+ * Rend les journées d'une semaine de l'utilisateur, du lundi au dimanche, une par jour : le dépôt
+ * ne rend que les jours qui ont une ligne, les autres prennent des heures `null`.
  */
 async function readWeek(
   repository: PresenceRepository,
+  user: number,
   monday: string,
 ): Promise<PresenceDay[]> {
   const dates = weekDates(monday);
-  const days = await repository.readDays(monday, dates.at(-1)!);
+  const days = await repository.readDays(user, monday, dates.at(-1)!);
   const byDate = new Map(days.map((day) => [day.jour, day]));
   return dates.map((jour) => ({
     jour,
@@ -99,10 +124,12 @@ function parseHours(
 }
 
 /**
- * Crée l'application. La garde du jeton passe avant tout le reste, route inconnue comprise.
+ * Crée l'application. La garde du jeton passe avant tout le reste, route inconnue comprise, et
+ * chaque route ne lit et n'écrit que les journées de l'utilisateur du jeton (ADR-0001,
+ * « Décision », points 3 et 6).
  *
  * `GET /semaines/:lundi` rend 400 si `:lundi` n'est pas un lundi `AAAA-MM-JJ` réel, et sinon les
- * 7 journées `{ jour, arrivee, depart }` de la semaine, du lundi au dimanche.
+ * 7 journées `{ jour, arrivee, depart }` de la semaine de l'utilisateur, du lundi au dimanche.
  *
  * `PUT /jours/:date` crée ou remplace la journée `:date` par les heures `{ arrivee, depart }` de
  * son corps JSON, et rend 204 sans corps ; rejoué, il laisse le même état (ADR-0001,
@@ -115,25 +142,22 @@ function parseHours(
  * l'API ne lit pas l'horloge, et l'heure du téléphone fait foi, corrigeable à la main (PRD #1,
  * « Hors périmètre », horloge serveur de référence).
  *
- * @param options.token - Le jeton fixe attendu.
- * @param options.repository - Le dépôt des présences.
+ * @param options.repository - Le dépôt des utilisateurs et de leurs présences.
  */
 export function createApp({
-  token,
   repository,
 }: {
-  token: string;
   repository: PresenceRepository;
-}): Hono {
-  const app = new Hono();
-  app.use(requireToken(token));
+}): Hono<UserEnv> {
+  const app = new Hono<UserEnv>();
+  app.use(requireUser(repository));
 
   app.get("/semaines/:lundi", async (c) => {
     const monday = c.req.param("lundi");
     if (!isMonday(monday)) {
       return c.text("lundi invalide : attendu un lundi AAAA-MM-JJ", 400);
     }
-    return c.json(await readWeek(repository, monday));
+    return c.json(await readWeek(repository, c.get("user"), monday));
   });
 
   app.put("/jours/:date", async (c) => {
@@ -151,7 +175,7 @@ export function createApp({
     if (!departureFollowsArrival(hours.arrivee, hours.depart)) {
       return c.text("départ invalide : attendu un départ après l'arrivée", 400);
     }
-    await repository.writeDay({ jour, ...hours });
+    await repository.writeDay(c.get("user"), { jour, ...hours });
     return c.body(null, 204);
   });
 

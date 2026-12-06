@@ -1,8 +1,10 @@
 /**
- * Le dépôt réel des présences : la table `presence` de la base Neon, lue et écrite par `pg`.
+ * Le dépôt réel : les tables `utilisateur` et `presence` de la base Neon, lues et écrites par
+ * `pg`.
  *
- * La réécriture de l'URL de connexion et sa remise au pool ont un test unitaire, `pg` simulé ; les
- * requêtes, frontière tierce (Postgres), s'éprouvent contre Neon au déploiement de la Function.
+ * La réécriture de l'URL de connexion, sa remise au pool et la forme des requêtes (paramètres,
+ * filtre par utilisateur) ont des tests unitaires, `pg` simulé ; leur exécution, frontière tierce
+ * (Postgres), s'éprouve contre Neon au déploiement de la Function.
  */
 
 import type { PresenceDay } from "@badge-mie/week";
@@ -11,21 +13,36 @@ import { Pool } from "pg";
 import type { PresenceRepository } from "./app";
 
 /**
- * Les journées d'une plage de dates, bornes comprises. Postgres rend la date et les heures en
- * texte par `to_char`, au format fixé ici quel que soit le `DateStyle` de la session : `pg`
- * lirait sinon une `date` en objet `Date` à minuit local, et une `time` avec ses secondes.
+ * L'utilisateur dont le jeton a l'empreinte donnée : `empreinte` est unique, la requête rend au
+ * plus une ligne. `pg` envoie un `Buffer` tel quel, en format binaire, que Postgres lit en `bytea`
+ * d'après la colonne (`prepareValue` de `pg` 8.23.1, `writeValues` de `pg-protocol` 1.16.1), et
+ * rend l'identifiant, un `bigint`, en texte (`parseBigInteger`, `pg-types` 2.2.0) ; lus le
+ * 2026-12-06.
+ */
+const FIND_USER = `
+  select id
+  from utilisateur
+  where empreinte = $1`;
+
+/**
+ * Les journées d'un utilisateur sur une plage de dates, bornes comprises. Postgres rend la date
+ * et les heures en texte par `to_char`, au format fixé ici quel que soit le `DateStyle` de la
+ * session : `pg` lirait sinon une `date` en objet `Date` à minuit local, et une `time` avec ses
+ * secondes.
  */
 const READ_DAYS = `
   select to_char(jour, 'YYYY-MM-DD') as jour,
          to_char(arrivee, 'HH24:MI') as arrivee,
          to_char(depart, 'HH24:MI') as depart
   from presence
-  where jour between $1 and $2
+  where utilisateur = $1
+    and jour between $2 and $3
   order by jour`;
 
 /**
- * Crée ou remplace la ligne d'un jour, en une requête : sur un jour qui a déjà sa ligne,
- * `on conflict` remplace les deux heures et date la modification. `pg` envoie les paramètres sans
+ * Crée ou remplace la ligne d'un utilisateur pour un jour, en une requête : sur un couple
+ * (utilisateur, jour) qui a déjà sa ligne, `on conflict` remplace les deux heures et date la
+ * modification, sans toucher aux lignes des autres utilisateurs. `pg` envoie les paramètres sans
  * type (`pg-protocol` 1.16.1) et un `null` JavaScript en `NULL` (`prepareValue` de `pg` 8.23.1,
  * lu le 2026-11-19) : Postgres lit la date et les heures envoyées en texte (`AAAA-MM-JJ`, `HH:MM`)
  * d'après le type de leur colonne, comme les dates de `READ_DAYS` (non vérifié contre Neon pour
@@ -33,9 +50,9 @@ const READ_DAYS = `
  * l'a déjà écarté.
  */
 const WRITE_DAY = `
-  insert into presence (jour, arrivee, depart)
-  values ($1, $2, $3)
-  on conflict (jour) do update
+  insert into presence (utilisateur, jour, arrivee, depart)
+  values ($1, $2, $3, $4)
+  on conflict (utilisateur, jour) do update
     set arrivee = excluded.arrivee,
         depart = excluded.depart,
         modifie_le = now()`;
@@ -76,12 +93,22 @@ export function createNeonRepository(
   const pool = new Pool({ connectionString: url, max: MAX_CONNECTIONS });
   attachDatabasePool(pool);
   return {
-    async readDays(from, to) {
-      const { rows } = await pool.query<PresenceDay>(READ_DAYS, [from, to]);
+    async findUser(fingerprint) {
+      const { rows } = await pool.query<{ id: string }>(FIND_USER, [
+        fingerprint,
+      ]);
+      return rows[0] ? Number(rows[0].id) : null;
+    },
+    async readDays(user, from, to) {
+      const { rows } = await pool.query<PresenceDay>(READ_DAYS, [
+        user,
+        from,
+        to,
+      ]);
       return rows;
     },
-    async writeDay({ jour, arrivee, depart }) {
-      await pool.query(WRITE_DAY, [jour, arrivee, depart]);
+    async writeDay(user, { jour, arrivee, depart }) {
+      await pool.query(WRITE_DAY, [user, jour, arrivee, depart]);
     },
   };
 }
