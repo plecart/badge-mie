@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "deploy": "neon deploy --env .env.local --no-env-pull --project-id odd-dust-57204582"
+    "deploy": "neon deploy --env .env.local --no-env-pull --project-id odd-dust-57204582",
+    "migrer": "node --env-file-if-exists=.env.local scripts/migrer.ts"
   },
   "dependencies": {
     "@badge-mie/week": "*",
