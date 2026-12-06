@@ -48,8 +48,11 @@ type UserEnv = { Variables: { user: number } };
 /** `Bearer <jeton>` : le schéma exact, une seule espace, un jeton non vide et sans espace. */
 const BEARER = /^Bearer (\S+)$/;
 
-/** L'empreinte SHA-256 d'un jeton, sur ses octets UTF-8 : celle que garde la table `utilisateur`. */
-function sha256(token: string): Buffer {
+/**
+ * L'empreinte SHA-256 d'un jeton, sur ses octets UTF-8 : celle que garde la table `utilisateur`,
+ * qu'écrit le script `jeton` (`scripts/jeton.ts`) et que cherche la garde.
+ */
+export function tokenFingerprint(token: string): Buffer {
   return createHash("sha256").update(token).digest();
 }
 
@@ -69,7 +72,9 @@ function requireUser(
   return async (c, next) => {
     const token = BEARER.exec(c.req.header("Authorization") ?? "")?.[1];
     const user =
-      token === undefined ? null : await repository.findUser(sha256(token));
+      token === undefined
+        ? null
+        : await repository.findUser(tokenFingerprint(token));
     if (user === null) {
       return c.text("Unauthorized", 401, { "WWW-Authenticate": "Bearer" });
     }
