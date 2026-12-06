@@ -154,8 +154,8 @@ valeur passe à la base sans être affichée, et la base n'en garde que l'emprei
    déployée. Un déploiement par `api/neon.ts` laisse en place une variable qu'il ne déclare plus
    (README de `@neon/config`, « Function env ») ; `neon functions deploy` la supprime par une
    valeur vide (`--env KEY=`, doc Neon, « Environment variables »). Il redéploie le code du poste,
-   empaqueté comme par `npm run deploy` : le lancer depuis la tête de `main` que la CI vient de
-   déployer.
+   empaqueté comme par `npm run deploy` : le lancer depuis le commit que la CI vient de déployer
+   sur cette branche, la tête de `main` pour la pré-prod, celui du tag `v*` pour la production.
 
    ```sh
    npm exec -w api -- neon functions deploy api --src src/index.ts --env <VARIABLE>= --branch <branche> --project-id odd-dust-57204582
