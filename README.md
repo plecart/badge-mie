@@ -167,7 +167,8 @@ valeur passe à la base sans être affichée, et la base n'en garde que l'emprei
    npm exec -w api -- neon functions get api --list-env-variables --branch <branche> --project-id odd-dust-57204582
    ```
 
-   Ce geste n'a pas encore été éprouvé ; s'il échoue, la console Neon.
+   Éprouvé sur la pré-prod le 2026-12-06 : la liste des variables de la Function est vide après le
+   geste, et la Function garde son nom. S'il échoue, la console Neon.
 4. Une fois les deux branches migrées, plus aucune commande du projet n'a besoin d'`api/.env.local`.
 
 ## Stack
