@@ -14,10 +14,12 @@ const PROJECT_ID = "odd-dust-57204582";
  * Demande à la CLI `neon` (devDependency d'`api/`) l'adresse de la branche, par
  * `neon connection-string <branche> --project-id <projet>`, puis la passe en `sslmode=verify-full`.
  *
- * La CLI est lancée par le Node courant, sur son point d'entrée JavaScript : ni le `PATH` ni le
- * `neon.cmd` de Windows, qu'un lancement sans shell ne sait pas exécuter. Sa sortie d'erreur passe
- * telle quelle au terminal (connexion à Neon expirée, branche inconnue) ; sa sortie standard, la
- * seule à porter l'adresse, n'entre dans aucun message d'erreur.
+ * La CLI est lancée par le Node courant, sur son point d'entrée JavaScript : sans shell, Windows
+ * refuse le `neon.cmd` de `node_modules/.bin` (`EINVAL`) et ne trouve pas `neon` (`ENOENT`) —
+ * mesuré le 2026-12-06, Node 24.3.0. Sa sortie d'erreur passe telle quelle au terminal (connexion
+ * à Neon expirée, branche inconnue). Sa sortie standard, la seule à porter l'adresse, n'entre
+ * dans aucune erreur levée d'ici : l'erreur d'`execFileSync` la garde en propriété `stdout`, hors
+ * de son message (mesuré le même jour), et n'est donc reprise que par son message.
  *
  * @param branch - Le nom ou l'identifiant de la branche Neon (`preprod`, `main`).
  * @returns L'adresse directe de la branche, non poolée, en `sslmode=verify-full`.
@@ -25,10 +27,16 @@ const PROJECT_ID = "odd-dust-57204582";
  */
 export function branchConnectionString(branch: string): string {
   const cli = fileURLToPath(import.meta.resolve("neon/cli"));
-  const output = execFileSync(
-    process.execPath,
-    [cli, "connection-string", branch, "--project-id", PROJECT_ID],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
-  );
+  let output: string;
+  try {
+    output = execFileSync(
+      process.execPath,
+      [cli, "connection-string", branch, "--project-id", PROJECT_ID],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    );
+  } catch (error) {
+    // eslint-disable-next-line preserve-caught-error -- la cause porterait `stdout`, donc l'adresse.
+    throw new Error((error as Error).message);
+  }
   return withVerifiedTls(output.trim());
 }

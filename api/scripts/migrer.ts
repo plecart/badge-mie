@@ -205,7 +205,7 @@ export async function main(
 
 if (import.meta.main) {
   main(process.argv.slice(2), process.env).catch((error: unknown) => {
-    // Le message seul : une erreur de `execFileSync` porte aussi la sortie de la CLI.
+    // Le message seul, sans la pile : la cause se lit sans le détail du script.
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   });
