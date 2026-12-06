@@ -116,6 +116,53 @@ Quand un jeton a fui, ou que la personne l'a perdu :
 3. Lui transmettre le nouveau jeton : refusée, l'application efface l'ancien et revient à l'écran
    du jeton, où elle le colle.
 
+### Mise en service de plusieurs utilisateurs
+
+La migration `api/sql/0002_utilisateurs.sql` crée la table `utilisateur` et rattache les pointages
+déjà enregistrés à un premier utilisateur, dont le jeton est celui déjà en service : ni le
+téléphone ni le build de développement ne ressaisissent rien. L'ancienne Function ne marche pas
+sur le nouveau schéma, ni la nouvelle sur l'ancien : chaque branche Neon se migre peu avant que la
+nouvelle Function y soit déployée, la pré-prod d'abord, la production ensuite.
+
+Dans les commandes, `<nom>` est le nom du premier utilisateur, et `<VARIABLE>` celui de la
+variable qui porte le jeton en service dans `api/.env.local`, que le script `migrer` charge : la
+valeur passe à la base sans être affichée, et la base n'en garde que l'empreinte.
+
+1. **La pré-prod, avant le merge** de la PR qui apporte la migration :
+
+   ```sh
+   npm run migrer -w api -- sql/0002_utilisateurs.sql --branch preprod --param nom=<nom> --param jeton=env:<VARIABLE>
+   ```
+
+   Le script affiche le relevé de `presence` avant et après la migration : le même nombre de
+   lignes, et aucune sans utilisateur. Jusqu'au merge, dont la CI déploie la nouvelle Function sur
+   la pré-prod, les envois du build de développement échouent : ses pointages attendent dans la
+   File d'envoi.
+2. **La production, à la release**, juste avant de poser le tag `v*` qui déploie la Function : la
+   même commande, avec `--branch main`. Pendant les quelques minutes qui séparent la migration du
+   déploiement, l'ancienne Function échoue (`on conflict (jour)`) ; les pointages faits
+   entre-temps attendent dans la File d'envoi et partent ensuite. L'APK en service marche avec la
+   nouvelle Function : le nouvel APK peut suivre le tag.
+3. **Retirer l'ancien jeton de la Function**, sur chaque branche, une fois la nouvelle Function
+   déployée. Un déploiement par `api/neon.ts` laisse en place une variable qu'il ne déclare plus
+   (README de `@neon/config`, « Function env ») ; `neon functions deploy` la supprime par une
+   valeur vide (`--env KEY=`, doc Neon, « Environment variables »). Il redéploie le code du poste,
+   empaqueté comme par `npm run deploy` : le lancer depuis la tête de `main` que la CI vient de
+   déployer.
+
+   ```sh
+   npm exec -w api -- neon functions deploy api --src src/index.ts --env <VARIABLE>= --branch <branche> --project-id odd-dust-57204582
+   ```
+
+   Puis vérifier que la variable a quitté la liste de la Function, qui n'en montre que les noms :
+
+   ```sh
+   npm exec -w api -- neon functions get api --list-env-variables --branch <branche> --project-id odd-dust-57204582
+   ```
+
+   Ce geste n'a pas encore été éprouvé ; s'il échoue, la console Neon.
+4. Une fois les deux branches migrées, plus aucune commande du projet n'a besoin d'`api/.env.local`.
+
 ## Stack
 
 | Couche | Technologies |
