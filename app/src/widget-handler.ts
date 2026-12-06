@@ -1,11 +1,12 @@
 /**
  * L'adaptateur du widget d'écran d'accueil : branche sur le cœur `./widget-task` ce que l'app
- * utilise — `AsyncStorage`, le coffre du jeton, `writeDay`, l'horloge, `setTimeout` — et le dessin
- * de `react-native-android-widget` (`./TodayWidget`).
+ * utilise — `AsyncStorage`, le coffre du jeton, l'espace local du jeton, `writeDay`, l'horloge,
+ * `setTimeout` — et le dessin de `react-native-android-widget` (`./TodayWidget`).
  *
- * Adaptateur mince, non testé, comme `./token-vault` : il importe des modules natifs. Le même
- * objet `AsyncStorage` que l'écran de la semaine : la File d'envoi et l'état local des semaines
- * sérialisent leurs écritures par stockage, celles du widget avec celles de l'app.
+ * Adaptateur mince, non testé, comme `./token-vault` : il importe des modules natifs. L'espace du
+ * jeton vient de `./token-space`, comme celui de l'écran de la semaine : le même objet pour un
+ * même jeton, si bien que la File d'envoi et l'état local des semaines sérialisent les écritures
+ * du widget avec celles de l'app. La phase du bouton reste sur `AsyncStorage`, hors de l'espace.
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -15,6 +16,7 @@ import {
 } from "react-native-android-widget";
 import { writeDay } from "./api";
 import { todayWidget } from "./TodayWidget";
+import { tokenSpace } from "./token-space";
 import { clearToken, readToken } from "./token-vault";
 import {
   currentModel,
@@ -27,6 +29,7 @@ import {
 const sources: WidgetSources = {
   storage: AsyncStorage,
   readToken,
+  space: tokenSpace,
   now: () => new Date(),
 };
 

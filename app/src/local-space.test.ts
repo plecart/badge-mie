@@ -4,12 +4,22 @@ import { ServerUnreachableError } from "./api";
 import { type DeviceStorage, openSpace } from "./local-space";
 import { lateReadStorage, memoryStorage, sha256 } from "./memory-storage";
 import { createSendQueue, readPendingDays } from "./send-queue";
+import { checkToken } from "./token-check";
 import { type KeyValueStorage, loadWeek } from "./week-store";
 
 /** Le jeton de A, et son empreinte SHA-256 en hexadécimal. */
 const TOKEN_A = "jeton-de-A";
 const HEX_A =
   "4518ee418fe731cf7c927e37f31d2bfcb8bd9014b6e53dd52914deacd190e0bc";
+
+/** Le jeton de B. */
+const TOKEN_B = "jeton-de-B";
+
+/** Le lundi de la semaine des pointages. */
+const MONDAY = "2026-11-30";
+
+/** La semaine du lundi 2026-11-30 sans aucun pointage, celle que le serveur connaît pour B. */
+const EMPTY_WEEK = weekDates(MONDAY).map(emptyDay);
 
 /** Le pointage de A du mardi 2026-12-01 à 08:00, semaine du lundi 2026-11-30. */
 const A_DAY: PresenceDay = {
@@ -132,6 +142,71 @@ describe("openSpace — séparation par jeton", () => {
     await app.flush();
 
     expect(await app.pendingDays()).toEqual([WEDNESDAY]);
+  });
+
+  it("n'affiche ni n'envoie avec le jeton B le pointage de A en attente, qui reste sous la clé de A", async () => {
+    const device = memoryStorage();
+    const space = (token: string) => openSpace(device, token, sha256);
+    await createSendQueue({
+      storage: await space(TOKEN_A),
+      send: unreachable,
+    }).record(A_DAY);
+
+    // Le jeton B est saisi : le serveur le reconnaît, sans aucun pointage.
+    const read = async () => EMPTY_WEEK;
+    await checkToken(TOKEN_B, MONDAY, {
+      read,
+      saveToken: async () => {},
+      space,
+    });
+    // L'écran de la semaine de B s'ouvre : il charge la semaine, et relance sa File d'envoi.
+    const storage = await space(TOKEN_B);
+    const sentWithB: PresenceDay[] = [];
+    const queue = createSendQueue({
+      storage,
+      send: async (day) => {
+        sentWithB.push(day);
+      },
+    });
+    const tuesday: (string | null | undefined)[] = [];
+    await loadWeek(
+      MONDAY,
+      { storage, read, pending: queue.pendingDays },
+      ({ days }) =>
+        tuesday.push(days?.find(({ jour }) => jour === A_DAY.jour)?.arrivee),
+    );
+    await queue.flush();
+
+    expect({
+      tuesday,
+      sentWithB,
+      pendingOfA: await readPendingDays(await space(TOKEN_A)),
+    }).toEqual({ tuesday: [null, null], sentWithB: [], pendingOfA: [A_DAY] });
+  });
+
+  it("ne range la valeur du jeton ni dans une clé ni dans une valeur, après saisie, pointage et envoi", async () => {
+    const device = memoryStorage();
+    const space = (token: string) => openSpace(device, token, sha256);
+    await checkToken(TOKEN_A, MONDAY, {
+      read: async () => EMPTY_WEEK,
+      saveToken: async () => {},
+      space,
+    });
+    const queue = createSendQueue({
+      storage: await space(TOKEN_A),
+      send: async () => {},
+    });
+    await queue.record(A_DAY);
+    await queue.flush();
+
+    const keys = await device.getAllKeys();
+    const values = await Promise.all(keys.map((key) => device.getItem(key)));
+    // La semaine et la file, vide après l'envoi : le relevé porte sur ce que rangent les trois
+    // gestes.
+    expect(keys).toHaveLength(2);
+    expect(
+      [...keys, ...values].filter((text) => text?.includes(TOKEN_A)),
+    ).toEqual([]);
   });
 });
 

@@ -66,6 +66,7 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@react-native-async-storage/async-storage"
       - dependency-name: "@react-native-community/datetimepicker"
+      - dependency-name: expo-crypto
       - dependency-name: expo-dev-client
       - dependency-name: expo-font
       - dependency-name: expo-haptics

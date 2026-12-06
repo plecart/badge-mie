@@ -5,8 +5,10 @@
  * tourné laisse le sien intact, pointages en attente compris, qui ne partent plus (issue #68,
  * « Décisions », option A).
  *
- * L'empreinte est injectée. Les clés que l'espace ne porte pas — la phase du widget (`PHASE_KEY`
- * de `./widget-task`) — restent sur le stockage de l'appareil.
+ * L'empreinte est injectée : SHA-256 en hexadécimal, par `expo-crypto` dans l'application
+ * (`./token-space`, seul à ouvrir les espaces de l'app et du widget), par Node dans les tests. Les
+ * clés que l'espace ne porte pas — la phase du widget (`PHASE_KEY` de `./widget-task`) — restent
+ * sur le stockage de l'appareil.
  */
 
 import { mergeQueues, QUEUE_KEY } from "./send-queue";
@@ -21,6 +23,12 @@ export interface DeviceStorage extends KeyValueStorage {
   getAllKeys(): Promise<readonly string[]>;
   /** Retire le texte rangé sous `key` ; sans effet s'il n'y en a pas. */
   removeItem(key: string): Promise<void>;
+}
+
+/** Un jeton, et son espace local ({@link openSpace}). */
+export interface Session {
+  token: string;
+  storage: KeyValueStorage;
 }
 
 /** La fusion d'une ancienne clé dans l'espace : son texte, puis celui de l'espace ou `null`. */

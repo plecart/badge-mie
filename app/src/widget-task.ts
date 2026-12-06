@@ -1,8 +1,9 @@
 /**
  * Le gestionnaire de tâche du widget d'écran d'accueil (issue #20), à dépendances injectées :
- * stockage, coffre du jeton, envoi d'une journée, horloge, attente et dessin. Son adaptateur,
- * `./widget-handler`, y branche ceux de l'app ; ce module ne connaît ni React ni la bibliothèque
- * du widget, hormis le type de ce qu'elle passe au gestionnaire.
+ * stockage de l'appareil, coffre du jeton, espace local du jeton, envoi d'une journée, horloge,
+ * attente et dessin. Son adaptateur, `./widget-handler`, y branche ceux de l'app ; ce module ne
+ * connaît ni React ni la bibliothèque du widget, hormis le type de ce qu'elle passe au
+ * gestionnaire.
  *
  * Chaque événement du widget est une invocation neuve (ADR-0002, « Essai sur l'émulateur ») :
  * - un ajout, une mise à jour ou un redimensionnement le dessine ({@link currentModel}) ;
@@ -12,12 +13,15 @@
  *   la bibliothèque traite `OPEN_APP` en natif ({@link CLICK_ACTIONS}).
  *
  * Le widget ne lit jamais le serveur : il dessine l'état local de la semaine, les jours en attente
- * d'envoi par-dessus, comme l'app hors réseau. Seul l'envoi d'un pointage le contacte.
+ * d'envoi par-dessus, comme l'app hors réseau. Seul l'envoi d'un pointage le contacte. L'un et
+ * l'autre sont ceux de l'espace local du jeton du coffre, le même que celui de l'app (issue #68) ;
+ * sans jeton, le widget ne montre aucune heure et renvoie vers l'app.
  */
 
 import { mondayOf, type PresenceDay } from "@badge-mie/week";
 import type { WidgetTaskHandlerProps } from "react-native-android-widget";
 import { REQUEST_TIMEOUT_MS, ServerUnreachableError } from "./api";
+import type { Session } from "./local-space";
 import { createSendQueue, readPendingDays } from "./send-queue";
 import { today } from "./today";
 import {
@@ -55,8 +59,9 @@ export const CLICK_ACTIONS: Record<WidgetTap, { clickAction?: string }> = {
 };
 
 /**
- * La clé de la phase du bouton dans le stockage, distincte de celles de la File d'envoi
- * (`file-envoi`) et de l'état local des semaines (`semaine:…`).
+ * La clé de la phase du bouton, sur le stockage de l'appareil, hors de l'espace du jeton : un état
+ * d'affichage de quelques secondes, pas une donnée de pointage (brief d'agent de l'issue #68,
+ * « Hors périmètre »).
  */
 export const PHASE_KEY = "phase-widget";
 
@@ -71,10 +76,15 @@ export const SEND_WAIT_MS = 2 * REQUEST_TIMEOUT_MS;
 
 /** Ce que lit le widget pour se dessiner. */
 export interface WidgetSources {
-  /** Le stockage de l'état local des semaines et de la File d'envoi. */
+  /** Le stockage de l'appareil, où se range la phase du bouton ({@link PHASE_KEY}). */
   storage: KeyValueStorage;
   /** Le jeton du coffre, ou `null` s'il n'y en a pas. */
   readToken: () => Promise<string | null>;
+  /**
+   * Ouvre l'espace local d'un jeton, où se rangent sa File d'envoi et l'état local de ses
+   * semaines : celui qu'ouvre l'app (`openSpace` de `./local-space`).
+   */
+  space: (token: string) => Promise<KeyValueStorage>;
   /** L'instant présent. */
   now: () => Date;
 }
@@ -156,33 +166,71 @@ async function localWeek(
   return view;
 }
 
-/** Lit ce que le widget dessine à l'instant présent, et le jeton. */
-async function readState(
-  sources: WidgetSources,
-): Promise<{ state: WidgetState; token: string | null }> {
-  const { storage } = sources;
-  const now = sources.now();
-  // Une file illisible ne cache pas la semaine, un coffre illisible vaut un coffre vide.
-  const pending = await readPendingDays(storage).catch((): PresenceDay[] => []);
-  const token = await sources.readToken().catch(() => null);
-  const state: WidgetState = {
-    view: await localWeek(storage, today(now), pending),
-    now,
-    pending: pending.length,
-    hasToken: token !== null,
-    phase: await readPhase(storage),
-  };
-  return { state, token };
+/** Ce que le widget montre sans espace à lire : aucune journée, rien en attente. */
+const NOTHING_TO_READ = {
+  view: { days: null, unreachable: true },
+  pending: [],
+} satisfies { view: WeekView; pending: PresenceDay[] };
+
+/**
+ * Lit le jeton du coffre et ouvre son espace. Un coffre illisible vaut un coffre vide, et un espace
+ * qui ne s'ouvre pas, un coffre sans jeton.
+ *
+ * @returns Le jeton et son espace, ou `null` sans jeton ou sans espace ; sans jeton, rien n'est
+ *   ouvert, et le stockage reste tel quel, anciennes clés comprises.
+ */
+async function readSession({
+  readToken,
+  space,
+}: WidgetSources): Promise<Session | null> {
+  try {
+    const token = await readToken();
+    return token === null ? null : { token, storage: await space(token) };
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Rend ce que montre le widget à l'instant présent : l'état local de la semaine d'aujourd'hui,
- * les jours en attente d'envoi, la présence du jeton et la phase rangée du bouton
- * ({@link widgetModel}). C'est le dessin du gestionnaire comme celui que l'app demande.
+ * Lit, dans l'espace d'un jeton, la vue de la semaine de `date` hors réseau et les jours en
+ * attente.
+ */
+async function readSpace(
+  storage: KeyValueStorage,
+  date: string,
+): Promise<{ view: WeekView; pending: PresenceDay[] }> {
+  // Une file illisible ne cache pas la semaine.
+  const pending = await readPendingDays(storage).catch((): PresenceDay[] => []);
+  return { view: await localWeek(storage, date, pending), pending };
+}
+
+/** Lit ce que le widget dessine à l'instant présent, et la session. */
+async function readState(
+  sources: WidgetSources,
+): Promise<{ state: WidgetState; session: Session | null }> {
+  const now = sources.now();
+  const session = await readSession(sources);
+  const { view, pending } = session
+    ? await readSpace(session.storage, today(now))
+    : NOTHING_TO_READ;
+  const state: WidgetState = {
+    view,
+    now,
+    pending: pending.length,
+    hasToken: session !== null,
+    phase: await readPhase(sources.storage),
+  };
+  return { state, session };
+}
+
+/**
+ * Rend ce que montre le widget à l'instant présent : l'état local de la semaine d'aujourd'hui et
+ * les jours en attente d'envoi, ceux de l'espace du jeton, la présence du jeton et la phase rangée
+ * du bouton ({@link widgetModel}). C'est le dessin du gestionnaire comme celui que l'app demande.
  *
- * @param sources - Le stockage, le coffre et l'horloge.
+ * @param sources - Le stockage, le coffre, l'espace du jeton et l'horloge.
  * @returns Le modèle du widget ; ne rejette jamais, un stockage ou un coffre illisible comptant
- *   comme vide.
+ *   comme vide, et un espace qui ne s'ouvre pas comme un coffre sans jeton.
  */
 export async function currentModel(
   sources: WidgetSources,
@@ -253,7 +301,7 @@ async function playFrames(
 async function punch(
   deps: WidgetTaskDependencies,
   state: WidgetState,
-  token: string,
+  { token, storage }: Session,
 ): Promise<void> {
   await writePhase(deps.storage, null);
   const outcome = punchAt(state.view, state.now);
@@ -261,7 +309,7 @@ async function punch(
   if ("refusal" in outcome) return showFor(deps, state, "refused");
   let tokenRejected = false;
   const queue = createSendQueue({
-    storage: deps.storage,
+    storage,
     send: (day) => deps.send(token, day),
     onTokenRejected: () => {
       tokenRejected = true;
@@ -283,15 +331,15 @@ async function punch(
  * dessin — ne fait que redessiner.
  */
 async function tapButton(deps: WidgetTaskDependencies): Promise<void> {
-  const { state, token } = await readState(deps);
-  // Sans jeton, le bouton ouvre l'app : ce test ne sert qu'au typage de `token`.
-  if (token === null || widgetModel(state).button.tap !== "punch") {
+  const { state, session } = await readState(deps);
+  // Sans jeton, le bouton ouvre l'app : ce test ne sert qu'au typage de `session`.
+  if (session === null || widgetModel(state).button.tap !== "punch") {
     return redraw(deps);
   }
   if (tapEffect(state.phase, state.now) === "arm") {
     return showFor(deps, state, "armed");
   }
-  await punch(deps, state, token);
+  await punch(deps, state, session);
 }
 
 /**

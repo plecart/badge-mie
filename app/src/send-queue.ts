@@ -27,8 +27,9 @@ type Entries = Map<string, PresenceDay>;
  * quelque file qu'elle vienne. Le processus de l'app vivant, son widget tourne dans le même
  * contexte JS qu'elle — sa tâche prend le `ReactHost` de l'application et son contexte courant
  * (`HeadlessJsTaskWorker.java` de `react-native-android-widget` 0.26.0, lu le 2026-11-25) —,
- * chacun avec sa file sur le même stockage : une chaîne propre à chaque file laisserait la sortie
- * d'un jour envoyé par l'une effacer le jour que l'autre vient d'enregistrer.
+ * chacun avec sa file sur le même stockage — l'espace du jeton, le même objet pour l'un et l'autre
+ * (`openSpace` de `./local-space`) : une chaîne propre à chaque file laisserait la sortie d'un
+ * jour envoyé par l'une effacer le jour que l'autre vient d'enregistrer.
  */
 const writesByStorage = new WeakMap<KeyValueStorage, Promise<unknown>>();
 

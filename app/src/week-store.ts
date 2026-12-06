@@ -5,8 +5,8 @@
  * par {@link saveDay} ; la réponse du serveur y entre par {@link loadWeek}, sauf pour les jours en
  * attente d'envoi et les journées rangées pendant le chargement, qui l'emportent.
  *
- * Le stockage est injecté : `@react-native-async-storage/async-storage` dans l'application, un
- * stockage en mémoire dans les tests.
+ * Le stockage est injecté : dans l'application, l'espace local du jeton (`./local-space`), sur
+ * `@react-native-async-storage/async-storage` ; un stockage en mémoire dans les tests.
  */
 
 import {
