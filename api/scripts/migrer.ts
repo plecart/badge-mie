@@ -21,8 +21,9 @@
 
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { Client } from "pg";
-import { branchConnectionString } from "./connexion.ts";
+import type { Client } from "pg";
+import { parseBranchCommand, run, usageError } from "./commande.ts";
+import { withBranchClient } from "./connexion.ts";
 
 /** Un réglage de la transaction : son nom complet, `migration.<clé>`, et sa valeur. */
 type Setting = [name: string, value: string];
@@ -50,11 +51,6 @@ const PRESENCE_COLUMNS = `
   select attname from pg_attribute
   where attrelid = to_regclass('presence') and attnum > 0 and not attisdropped`;
 
-/** Une erreur d'usage : la raison, puis la forme attendue de la commande. */
-function usageError(reason: string): Error {
-  return new Error(`${reason}\n${USAGE}`);
-}
-
 /**
  * Lit la valeur d'un paramètre : telle quelle, ou dans l'environnement pour la forme `env:VAR`.
  *
@@ -65,7 +61,10 @@ function resolveValue(value: string, env: NodeJS.ProcessEnv): string {
   const name = value.slice(FROM_ENV.length);
   const resolved = env[name];
   if (!resolved) {
-    throw usageError(`variable d'environnement absente ou vide : ${value}`);
+    throw usageError(
+      USAGE,
+      `variable d'environnement absente ou vide : ${value}`,
+    );
   }
   return resolved;
 }
@@ -82,11 +81,14 @@ function parseSettings(params: string[], env: NodeJS.ProcessEnv): Setting[] {
     const [, key, value] = PARAM.exec(param) ?? [];
     if (key === undefined || value === undefined) {
       throw usageError(
+        USAGE,
         "paramètre invalide : --param clé=valeur attendu, la clé en minuscules (a-z, 0-9, _), la valeur non vide",
       );
     }
     const name = SETTING_PREFIX + key;
-    if (settings.has(name)) throw usageError(`paramètre répété : ${key}`);
+    if (settings.has(name)) {
+      throw usageError(USAGE, `paramètre répété : ${key}`);
+    }
     settings.set(name, resolveValue(value, env));
   }
   return [...settings];
@@ -101,27 +103,19 @@ function parseSettings(params: string[], env: NodeJS.ProcessEnv): Setting[] {
  *   tiret (la CLI `neon` le lirait en option), ou sur un paramètre fautif.
  */
 function parseCommand(args: string[], env: NodeJS.ProcessEnv) {
-  let parsed;
-  try {
-    parsed = parseArgs({
+  const { positionals, values, branch } = parseBranchCommand(USAGE, () =>
+    parseArgs({
       args,
       allowPositionals: true,
       options: {
         branch: { type: "string" },
         param: { type: "string", multiple: true, default: [] },
       },
-    });
-  } catch (error) {
-    throw usageError((error as Error).message);
-  }
-  const { positionals, values } = parsed;
+    }),
+  );
   const [file] = positionals;
   if (positionals.length !== 1 || file === undefined) {
-    throw usageError("un seul fichier SQL attendu");
-  }
-  const { branch } = values;
-  if (!branch || branch.startsWith("-")) {
-    throw usageError("branche attendue : --branch <branche>");
+    throw usageError(USAGE, "un seul fichier SQL attendu");
   }
   return { file, branch, settings: parseSettings(values.param, env) };
 }
@@ -192,21 +186,9 @@ export async function main(
 ): Promise<void> {
   const { file, branch, settings } = parseCommand(args, env);
   const sql = readFileSync(file, "utf8");
-  const client = new Client({
-    connectionString: branchConnectionString(branch),
-  });
-  await client.connect();
-  try {
-    await applyInTransaction(client, sql, settings);
-  } finally {
-    await client.end();
-  }
+  await withBranchClient(branch, (client) =>
+    applyInTransaction(client, sql, settings),
+  );
 }
 
-if (import.meta.main) {
-  main(process.argv.slice(2), process.env).catch((error: unknown) => {
-    // Le message seul, sans la pile : la cause se lit sans le détail du script.
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
-  });
-}
+if (import.meta.main) run(main);

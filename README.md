@@ -5,8 +5,8 @@
 Le code source de Badge Mie, une application Android pour pointer mes heures d'arrivée et de
 départ, y compris là où le réseau ne passe pas.
 
-C'est un petit projet personnel : un seul utilisateur, une installation par APK, ni store ni
-compte, et le minimum de pièces mobiles.
+C'est un petit projet personnel : quelques utilisateurs, chacun son jeton, une installation par
+APK, ni store ni compte, et le minimum de pièces mobiles.
 
 ## Ce que fait l'application
 
@@ -23,8 +23,8 @@ compte, et le minimum de pièces mobiles.
 - **Hors ligne d'abord** : l'heure enregistrée est celle du geste, gardée sur le téléphone puis
   envoyée dès que le réseau revient. En haut à droite, un indicateur dit combien de jours sont
   « En attente d'envoi », et « Enregistré » apparaît quelques secondes quand le dernier est parti.
-- **Pas de compte** : un jeton, saisi une fois au premier lancement et gardé dans le stockage
-  sécurisé du téléphone.
+- **Pas de compte** : chacun son jeton, saisi une fois au premier lancement et gardé dans le
+  stockage sécurisé du téléphone.
 - **Un widget d'écran d'accueil** de 2×2 cases, qui s'étire ou se réduit en hauteur jusqu'à une
   rangée : sur une ligne l'arrivée et le départ du jour, et une pastille qui dit si tout est
   envoyé ; juste en dessous un bouton « Badger » qui pointe en deux touchers. Le premier l'arme :
@@ -63,8 +63,10 @@ flowchart LR
   deux routes, `GET /semaines/:lundi` et `PUT /jours/:date`.
 - **Local d'abord, envoi ensuite** : chaque `PUT` porte l'état complet d'un jour et le dernier
   écrit l'emporte, si bien que rejouer un envoi n'abîme rien.
-- **Un jeton plutôt qu'un compte** : la Function le compare en temps constant ; il n'est jamais
-  compilé dans l'APK.
+- **Un jeton par utilisateur plutôt qu'un compte** : la base n'en garde que l'empreinte SHA-256,
+  par laquelle la Function retrouve l'utilisateur ; une requête ne lit et n'écrit que ses
+  pointages, et un jeton inconnu est refusé. Le jeton n'est jamais compilé dans l'APK (ADR-0001,
+  « Décision », point 3).
 - **Un calendrier pur** : le paquet `week/`, sans réseau ni horloge, est partagé par
   l'application et l'API.
 - **Deux environnements** : la pré-prod, branche Neon `preprod`, que la CI redéploie à chaque
@@ -78,6 +80,41 @@ flowchart LR
   ou plus ; sous Windows, un plugin raccourcit les chemins du C++ généré, et le build aboutit
   depuis une racine de 5 comme de 60 caractères, mesuré dans la ligne `run local` de
   `.claude/pipeline.config.md`).
+
+## Les jetons
+
+Le mainteneur les émet depuis son poste, connecté à Neon par la CLI `neon` (devDependency
+d'`api/`), avec le script `jeton` lancé depuis la racine du dépôt. `--branch main` vise la
+production, `--branch preprod` la pré-prod : chaque branche Neon a ses utilisateurs et leurs
+jetons. Le jeton s'affiche **une seule fois** ; la base n'en garde que l'empreinte, si bien qu'un
+jeton perdu ne se retrouve pas : il se tourne.
+
+### Émettre un jeton
+
+```sh
+npm run jeton -w api -- creer <nom> --branch main
+```
+
+crée l'utilisateur `<nom>` et affiche son jeton, à transmettre à la personne, qui le colle au
+premier lancement de l'application. Un nom déjà pris est refusé, sans rien écrire.
+
+### Tourner un jeton
+
+Quand un jeton a fui, ou que la personne l'a perdu :
+
+1. **Faire ouvrir l'application à la personne, avec du réseau**, si elle a encore son téléphone :
+   ses pointages en attente partent. Un pointage encore en attente au moment de la rotation reste
+   rangé sous l'ancien jeton et ne part jamais ; son heure se ressaisit à la main.
+2. Tourner le jeton :
+
+   ```sh
+   npm run jeton -w api -- tourner <nom> --branch main
+   ```
+
+   Le nouveau jeton s'affiche, une seule fois. L'ancien est refusé dès la requête suivante ; les
+   pointages de la personne restent. Un nom inconnu est refusé, sans rien écrire.
+3. Lui transmettre le nouveau jeton : refusée, l'application efface l'ancien et revient à l'écran
+   du jeton, où elle le colle.
 
 ## Stack
 

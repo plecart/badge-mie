@@ -1,10 +1,12 @@
 /**
- * L'adresse de connexion d'une branche Neon du projet, pour les scripts que le mainteneur lance
- * depuis le poste (`migrer.ts`). Elle porte le mot de passe : aucune erreur ne la recopie.
+ * La connexion à une branche Neon du projet, pour les scripts que le mainteneur lance depuis le
+ * poste (`migrer.ts`, `jeton.ts`). Son adresse porte le mot de passe : aucune erreur ne la
+ * recopie.
  */
 
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { Client } from "pg";
 import { withVerifiedTls } from "../src/neon-repository.ts";
 
 /** Le projet Neon de Badge Mie, le même que celui du script `deploy`. */
@@ -39,4 +41,28 @@ export function branchConnectionString(branch: string): string {
     throw new Error((error as Error).message);
   }
   return withVerifiedTls(output.trim());
+}
+
+/**
+ * Ouvre une connexion `pg` à la branche, y fait `work`, puis la ferme, que `work` réussisse ou
+ * non.
+ *
+ * @param branch - Le nom ou l'identifiant de la branche Neon.
+ * @param work - Le travail à faire sur la connexion ouverte.
+ * @throws {Error} si l'adresse ne s'obtient pas ({@link branchConnectionString}), si la connexion
+ *   échoue, ou ce que lève `work`.
+ */
+export async function withBranchClient(
+  branch: string,
+  work: (client: Client) => Promise<void>,
+): Promise<void> {
+  const client = new Client({
+    connectionString: branchConnectionString(branch),
+  });
+  await client.connect();
+  try {
+    await work(client);
+  } finally {
+    await client.end();
+  }
 }
