@@ -1,6 +1,8 @@
 import { type PresenceDay, weekDates } from "@badge-mie/week";
 import { describe, expect, it } from "vitest";
 import { ServerUnreachableError, TokenRejectedError } from "./api";
+import { openSpace } from "./local-space";
+import { memoryStorage, sha256 } from "./memory-storage";
 import { checkToken } from "./token-check";
 
 const MONDAY = "2026-11-16";
@@ -18,7 +20,10 @@ async function server(token: string, monday: string): Promise<PresenceDay[]> {
   return WEEK;
 }
 
-/** Des enregistrements factices, qui gardent ce qu'on leur confie. */
+/**
+ * Des enregistrements factices, qui gardent ce qu'on leur confie : les jetons du coffre, et la
+ * semaine écrite dans l'espace local de chaque jeton.
+ */
 function recorder() {
   const saved = {
     tokens: [] as string[],
@@ -29,9 +34,12 @@ function recorder() {
     saveToken: async (token: string) => {
       saved.tokens.push(token);
     },
-    saveWeek: async (monday: string, days: PresenceDay[]) => {
-      saved.weeks.set(monday, days);
-    },
+    space: async (token: string) => ({
+      getItem: async () => null,
+      setItem: async (_key: string, value: string) => {
+        saved.weeks.set(token, JSON.parse(value));
+      },
+    }),
   };
 }
 
@@ -46,7 +54,7 @@ describe("checkToken", () => {
 
     expect({ outcome, saved }).toEqual({
       outcome: "accepted",
-      saved: { tokens: [GOOD_TOKEN], weeks: new Map([[MONDAY, WEEK]]) },
+      saved: { tokens: [GOOD_TOKEN], weeks: new Map([[GOOD_TOKEN, WEEK]]) },
     });
   });
 
@@ -80,35 +88,62 @@ describe("checkToken", () => {
     });
   });
 
-  it("signale un serveur injoignable, sans enregistrer le jeton, quand la semaine lue ne peut pas l'être", async () => {
-    const { saved, saveToken } = recorder();
+  it.each([
+    [
+      "la semaine lue ne peut pas l'être",
+      async () => ({
+        getItem: async () => null,
+        setItem: () => Promise.reject(new Error("stockage plein")),
+      }),
+    ],
+    [
+      "l'espace du jeton ne s'ouvre pas",
+      () => Promise.reject(new Error("reprise interrompue")),
+    ],
+  ])(
+    "signale un serveur injoignable, sans enregistrer le jeton, quand %s",
+    async (_, space) => {
+      const { saved, saveToken } = recorder();
 
-    const outcome = await checkToken(GOOD_TOKEN, MONDAY, {
-      read: server,
-      saveToken,
-      saveWeek: async () => {
-        throw new Error("stockage plein");
-      },
-    });
+      const outcome = await checkToken(GOOD_TOKEN, MONDAY, {
+        read: server,
+        saveToken,
+        space,
+      });
 
-    expect({ outcome, tokens: saved.tokens }).toEqual({
-      outcome: "unreachable",
-      tokens: [],
-    });
-  });
+      expect({ outcome, tokens: saved.tokens }).toEqual({
+        outcome: "unreachable",
+        tokens: [],
+      });
+    },
+  );
 
   it("signale un serveur injoignable quand le coffre refuse le jeton", async () => {
-    const { saveWeek } = recorder();
+    const { space } = recorder();
 
     const outcome = await checkToken(GOOD_TOKEN, MONDAY, {
       read: server,
       saveToken: async () => {
         throw new Error("coffre indisponible");
       },
-      saveWeek,
+      space,
     });
 
     expect(outcome).toBe("unreachable");
+  });
+
+  it("n'ouvre pas l'espace d'un jeton refusé : les données de l'ancienne version restent sous leurs clés", async () => {
+    const { saveToken } = recorder();
+    const device = memoryStorage();
+    await device.setItem("file-envoi", "{}");
+
+    await checkToken("mauvais-jeton", MONDAY, {
+      read: server,
+      saveToken,
+      space: (token) => openSpace(device, token, sha256),
+    });
+
+    expect(await device.getAllKeys()).toEqual(["file-envoi"]);
   });
 
   it("signale un serveur injoignable sur toute autre panne de la lecture, sans rien enregistrer", async () => {

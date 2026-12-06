@@ -24,7 +24,8 @@ APK, ni store ni compte, et le minimum de pièces mobiles.
   envoyée dès que le réseau revient. En haut à droite, un indicateur dit combien de jours sont
   « En attente d'envoi », et « Enregistré » apparaît quelques secondes quand le dernier est parti.
 - **Pas de compte** : chacun son jeton, saisi une fois au premier lancement et gardé dans le
-  stockage sécurisé du téléphone.
+  stockage sécurisé du téléphone. Sur un même téléphone, chaque jeton a ses données locales,
+  rangées sous son empreinte : en saisir un autre ouvre un rangement vide, que le serveur remplit.
 - **Un widget d'écran d'accueil** de 2×2 cases, qui s'étire ou se réduit en hauteur jusqu'à une
   rangée : sur une ligne l'arrivée et le départ du jour, et une pastille qui dit si tout est
   envoyé ; juste en dessous un bouton « Badger » qui pointe en deux touchers. Le premier l'arme :
@@ -123,6 +124,12 @@ déjà enregistrés à un premier utilisateur, dont le jeton est celui déjà en
 téléphone ni le build de développement ne ressaisissent rien. L'ancienne Function ne marche pas
 sur le nouveau schéma, ni la nouvelle sur l'ancien : chaque branche Neon se migre peu avant que la
 nouvelle Function y soit déployée, la pré-prod d'abord, la production ensuite.
+
+Sur le téléphone, la nouvelle version range la File d'envoi et les semaines sous l'empreinte du
+jeton : au premier lancement de l'application ou du widget, celles de l'ancienne version y passent,
+sans rien ressaisir ni perdre de pointage en attente. L'empreinte se calcule par `expo-crypto`, un
+module natif : le build de développement se reconstruit (`npm run android -w app`), et l'APK suit à
+la release.
 
 Dans les commandes, `<nom>` est le nom du premier utilisateur, et `<VARIABLE>` celui de la
 variable qui porte le jeton en service dans `api/.env.local`, que le script `migrer` charge : la

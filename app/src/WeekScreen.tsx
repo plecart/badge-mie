@@ -25,7 +25,6 @@ import {
   weekRangeLabel,
   weekTotal,
 } from "@badge-mie/week";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { addNetworkStateListener } from "expo-network";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
@@ -61,7 +60,12 @@ import { useClock } from "./use-clock";
 import { useGestures } from "./use-gestures";
 import { useReduceMotion } from "./use-reduce-motion";
 import { refreshWidget } from "./widget-handler";
-import { isLoading, loadWeek, type WeekView } from "./week-store";
+import {
+  isLoading,
+  type KeyValueStorage,
+  loadWeek,
+  type WeekView,
+} from "./week-store";
 import { WEEK_ACTIONS, weekActionStep, type WeekStep } from "./week-swipe";
 import { WeekPager } from "./WeekPager";
 
@@ -88,14 +92,18 @@ const SAVED_FADE_MS = 1000;
 
 /**
  * @param token - Le jeton d'accès, pour lire et écrire les journées sur le serveur.
+ * @param storage - L'espace local du jeton (`./token-space`), où se rangent sa File d'envoi et
+ *   l'état local de ses semaines.
  * @param onTokenRejected - Appelé quand le serveur refuse le jeton, à la lecture d'une semaine
  *   comme à l'envoi de la file ; il peut l'être plusieurs fois pour un même refus.
  */
 export function WeekScreen({
   token,
+  storage,
   onTokenRejected,
 }: {
   token: string;
+  storage: KeyValueStorage;
   onTokenRejected: () => void;
 }) {
   const palette = usePalette();
@@ -123,12 +131,12 @@ export function WeekScreen({
   const [pending, setPending] = useState<number | null>(null);
   const reportTokenRejected = useEffectEvent(onTokenRejected);
 
-  // Une file par jeton, qui envoie avec lui ; `reportTokenRejected` appelle toujours le dernier
-  // `onTokenRejected` reçu.
+  // Une file par jeton, dans son espace, qui envoie avec lui ; `reportTokenRejected` appelle
+  // toujours le dernier `onTokenRejected` reçu.
   const queue = useMemo(
     () =>
       createSendQueue({
-        storage: AsyncStorage,
+        storage,
         send: (day) => writeDay(token, day),
         // Chaque écriture de la file — pointage, correction, « Annuler », envoi réussi — se voit
         // aussi sur le widget.
@@ -138,7 +146,7 @@ export function WeekScreen({
         },
         onTokenRejected: reportTokenRejected,
       }),
-    [token],
+    [token, storage],
   );
 
   useEffect(() => {
@@ -147,7 +155,7 @@ export function WeekScreen({
     loadWeek(
       monday,
       {
-        storage: AsyncStorage,
+        storage,
         read: (week) => readWeek(token, week),
         pending: queue.pendingDays,
       },
@@ -161,7 +169,7 @@ export function WeekScreen({
     return () => {
       current = false;
     };
-  }, [monday, token, queue, reloads]);
+  }, [monday, token, storage, queue, reloads]);
 
   // Les déclencheurs de la relance (issue #4, décision 8) : l'ouverture de l'écran, le retour du
   // réseau, le retour au premier plan, qui relit aussi la semaine affichée et le nombre de jours

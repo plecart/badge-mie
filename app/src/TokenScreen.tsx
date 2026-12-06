@@ -5,16 +5,15 @@
  */
 
 import { mondayOf } from "@badge-mie/week";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { readWeek } from "./api";
 import { BUTTON, BUTTON_LABEL, FONTS, usePalette } from "./theme";
 import { checkToken, type TokenCheckOutcome } from "./token-check";
+import { tokenSpace } from "./token-space";
 import { saveToken } from "./token-vault";
 import { today } from "./today";
-import { saveWeek } from "./week-store";
 
 /** Le message d'un jeton non accepté, affiché au-dessus du bouton. */
 const FAILURES: Record<Exclude<TokenCheckOutcome, "accepted">, string> = {
@@ -45,7 +44,7 @@ export function TokenScreen({
     const outcome = await checkToken(token, mondayOf(today()), {
       read: readWeek,
       saveToken,
-      saveWeek: (monday, days) => saveWeek(AsyncStorage, monday, days),
+      space: tokenSpace,
     });
     if (outcome === "accepted") return onAccepted(token);
     setFailure(FAILURES[outcome]);
