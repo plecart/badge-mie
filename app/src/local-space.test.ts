@@ -47,11 +47,12 @@ const LEGACY_WEEK: PresenceDay[] = weekDates("2026-11-30").map((jour) =>
 );
 
 /**
- * Un stockage tel que l'a laissé l'ancienne version, sous ses clés fixes : la File d'envoi, où le
- * pointage de A attend, la semaine du 2026-11-30, et la phase du widget.
+ * Un stockage, en mémoire par défaut, tel que l'a laissé l'ancienne version, sous ses clés fixes :
+ * la File d'envoi, où le pointage de A attend, la semaine du 2026-11-30, et la phase du widget.
  */
-async function legacyDevice(): Promise<DeviceStorage> {
-  const device = memoryStorage();
+async function legacyDevice(
+  device: DeviceStorage = memoryStorage(),
+): Promise<DeviceStorage> {
   await device.setItem("file-envoi", JSON.stringify({ [A_DAY.jour]: A_DAY }));
   await device.setItem("semaine:2026-11-30", JSON.stringify(LEGACY_WEEK));
   await device.setItem("phase-widget", "null");
@@ -260,8 +261,7 @@ describe("openSpace — reprise des anciennes clés", () => {
   it("ne reprend les anciennes clés qu'une fois, dans l'espace du premier jeton, quand deux jetons s'ouvrent ensemble", async () => {
     // Chaque lecture rend la main avant de répondre : deux reprises liraient chacune l'ancienne
     // File d'envoi avant que l'une la retire.
-    const device = lateReadStorage();
-    await device.setItem("file-envoi", JSON.stringify({ [A_DAY.jour]: A_DAY }));
+    const device = await legacyDevice(lateReadStorage());
 
     const [spaceOfA, spaceOfB] = await Promise.all([
       openSpace(device, TOKEN_A, sha256),
