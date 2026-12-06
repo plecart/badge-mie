@@ -4,9 +4,10 @@
 --
 -- Les lignes déjà présentes vont à un premier utilisateur. Son nom et le jeton en service sont des
 -- paramètres du lancement, jamais écrits dans le dépôt ; la base ne garde que l'empreinte du jeton.
--- Appliqué une fois par branche Neon, en une seule transaction (`api/scripts/migrer.ts`) :
---   npm run migrer -w api -- sql/0002_utilisateurs.sql --branch <branche> --param nom=<nom> --param jeton=env:JETON_API
--- `JETON_API`, le jeton en service, se lit dans `api/.env.local`.
+-- Appliqué une fois par branche Neon, en une seule transaction (`api/scripts/migrer.ts`), dans
+-- l'ordre de « Mise en service de plusieurs utilisateurs » du `README` :
+--   npm run migrer -w api -- sql/0002_utilisateurs.sql --branch <branche> --param nom=<nom> --param jeton=env:<VARIABLE>
+-- `<VARIABLE>` : la variable d'`api/.env.local` qui porte le jeton en service.
 create table utilisateur (
   id          bigint generated always as identity primary key,
   nom         text not null unique,      -- pour le mainteneur, qui émet et tourne les jetons
