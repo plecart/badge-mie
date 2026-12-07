@@ -51,6 +51,7 @@ MISSING = {
     "titrée, pile vide": (TITLED, ""),
     "titres non reconnus, pile absente": (UNRECOGNISED, None),
     "libellé hors section": (OUTSIDE, None),
+    "ligne n/a": ("## Commandes du projet\n- test ciblé   : n/a\n", None),
 }
 
 
