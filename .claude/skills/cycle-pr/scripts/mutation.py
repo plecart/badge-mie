@@ -115,7 +115,7 @@ def project_command(config: Path, label: str, stack: str | None = None) -> str:
     if not commands:
         raise LookupError(f"aucune commande « {label} » pour {where} dans {config}")
     # Un titre de pile que `STACK_HEADING` ne reconnaît pas fond ses lignes dans la pile
-    # précédente : deux lignes du même libellé disent alors qu'il faut nommer la pile.
+    # précédente : deux lignes du même libellé disent alors que ce titre est à corriger.
     if len(commands) > 1:
         raise LookupError(
             f"{len(commands)} lignes « {label} » pour {where} : un titre de pile hors du format "
