@@ -118,8 +118,8 @@ def project_command(config: Path, label: str, stack: str | None = None) -> str:
     # précédente : deux lignes du même libellé disent alors qu'il faut nommer la pile.
     if len(commands) > 1:
         raise LookupError(
-            f"{len(commands)} lignes « {label} » pour {where} : nommer la pile par `stack`, "
-            "titre au format `**<Pile> (…)**`, d'un seul mot"
+            f"{len(commands)} lignes « {label} » pour {where} : un titre de pile hors du format "
+            "`**<Pile> (…)**` (un seul mot) y fond une autre pile — le corriger dans la config"
         )
     command = PLACEHOLDER.sub("", TRAILING_COMMENT.sub("", commands[0])).strip()
     if command == UNAVAILABLE:
