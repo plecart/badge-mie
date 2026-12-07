@@ -21,9 +21,10 @@ Usage : python mutation.py <racine du dépôt> <mutations.json>
 - `reporter` : `junit` (pytest), `vitest` ou `playwright` ; défaut `junit`. Les commandes du
   projet sont des cibles `make`, donc le lanceur se nomme ici au lieu d'être deviné.
 - `label` et `stack` : la ligne de « Commandes du projet » à lire ; `label` vaut `test ciblé` par
-  défaut. `stack` nomme la pile par son titre en gras, `""` pour des lignes sans titre ; absente,
-  elle vaut `""` dans une section sans aucun titre de pile — une config à une seule pile —, `Back`
-  sinon.
+  défaut. `stack` nomme la pile par son titre en gras `**<Pile> (…)**`, d'un seul mot, `""` pour
+  des lignes sans titre ; absente ou `null`, elle vaut `""` dans une section sans aucun titre de
+  pile — une config à une seule pile —, `Back` sinon. Un libellé présent deux fois dans la pile
+  lue est refusé : un titre d'un autre format y fond les lignes de sa pile.
 - `old` s'écrit en LF : les fins de ligne du fichier muté lui sont appliquées à la lecture.
 
 Tout tient dans ce fichier, racine mise à part : un harnais paramétré par sa ligne de commande
@@ -88,7 +89,8 @@ def project_command(config: Path, label: str, stack: str | None = None) -> str:
 
     Raises:
         LookupError: aucune ligne pour ce couple, ou une ligne marquée `n/a` — l'étape est
-            absente du projet, et la deviner vaudrait moins que s'arrêter.
+            absente du projet, et la deviner vaudrait moins que s'arrêter. Ou plusieurs lignes
+            pour ce couple : choisir la première serait deviner la pile.
     """
     section: list[str] = []
     inside = False
@@ -101,20 +103,28 @@ def project_command(config: Path, label: str, stack: str | None = None) -> str:
         stack = DEFAULT_STACK if any(STACK_HEADING.match(line) for line in section) else ""
     where = f"la pile {stack}" if stack else "les lignes sans titre de pile"
     current = ""
+    commands: list[str] = []
     for line in section:
         heading = STACK_HEADING.match(line)
         if heading:
             current = heading.group("stack")
             continue
         found = COMMAND_LINE.match(line)
-        if not found or current != stack or found.group("label").strip() != label:
-            continue
-        bare = TRAILING_COMMENT.sub("", found.group("command"))
-        command = PLACEHOLDER.sub("", bare).strip()
-        if command == UNAVAILABLE:
-            raise LookupError(f"« {label} » vaut `n/a` pour {where} : étape absente")
-        return command
-    raise LookupError(f"aucune commande « {label} » pour {where} dans {config}")
+        if found and current == stack and found.group("label").strip() == label:
+            commands.append(found.group("command"))
+    if not commands:
+        raise LookupError(f"aucune commande « {label} » pour {where} dans {config}")
+    # Un titre de pile que `STACK_HEADING` ne reconnaît pas fond ses lignes dans la pile
+    # précédente : deux lignes du même libellé disent alors qu'il faut nommer la pile.
+    if len(commands) > 1:
+        raise LookupError(
+            f"{len(commands)} lignes « {label} » pour {where} : nommer la pile par `stack`, "
+            "titre au format `**<Pile> (…)**`, d'un seul mot"
+        )
+    command = PLACEHOLDER.sub("", TRAILING_COMMENT.sub("", commands[0])).strip()
+    if command == UNAVAILABLE:
+        raise LookupError(f"« {label} » vaut `n/a` pour {where} : étape absente")
+    return command
 
 
 # --- Les rapporteurs : demander un rapport structuré, puis le lire ----------------------------
