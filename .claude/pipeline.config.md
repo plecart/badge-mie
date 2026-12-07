@@ -30,6 +30,7 @@ Lues par `cycle-pr`, `execution-qa` et la génération de CI. `n/a` = étape abs
 - test         : npm test                       # vérifiée le 2026-11-18, sortie 0 — Vitest, logique pure
 - test ciblé   : npm test -- <chemin|motif>     # vérifiée le 2026-11-18, sortie 0 — motif = filtre sur le chemin du fichier
 - test brut    : n/a
+- test-pipeline : python -m pytest .claude/tests -p no:cacheprovider   # vérifiée le 2026-12-08, sortie 0 (pytest 8.3.4) — tests des skills, règles, rôles et scripts de la pipeline ; en CI par `pipx run --spec pytest==8.3.4`, le runner n'ayant pas pytest
 - lint         : npm run lint                   # vérifiée le 2026-11-18, sortie 0 — ESLint
 - format       : npm run format                 # vérifiée le 2026-11-18, sortie 0 — Prettier, écrit
 - format:check : npm run format:check           # vérifiée le 2026-11-18, sortie 0 — Prettier, vérifie sans écrire
@@ -45,7 +46,7 @@ Lues par `cycle-pr`, `execution-qa` et la génération de CI. `n/a` = étape abs
 ## Qualité
 - seuil de couverture : aucun
 - règles sensibles à la plateforme (poste Windows, CI Linux) : fins de ligne forcées en LF par `.gitattributes` (`core.autocrlf` du poste ferait rougir `format:check`) ; un fichier écrit par Python sous Windows sort en CRLF sans `newline="\n"` ; la suite Vitest épingle `TZ` sur `Pacific/Honolulu` (UTC−10, sans heure d'été) pour qu'un calcul de date fait en heure locale rougisse partout ; sous Git Bash, un préfixe `TZ=… node` n'est pas pris en compte par Node
-- gates bloquants en CI : audit, lint, format:check, typecheck, test
+- gates bloquants en CI : audit, lint, format:check, typecheck, test, test-pipeline
 - services requis en CI : aucun
 
 ## Périmètre

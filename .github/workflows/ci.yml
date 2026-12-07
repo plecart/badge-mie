@@ -139,6 +139,14 @@ jobs:
         if: env.PORTES_DE_CODE == 'true'
         run: npm test
 
+      # La commande « test-pipeline » de la config, pytest pris par `pipx run` à la version du
+      # poste : l'image `ubuntu-latest` (24.04) fournit Python 3.12.3 et pipx 1.16.7, pas pytest
+      # (README de `actions/runner-images`, lu le 2026-12-08), et refuse un `pip install` dans le
+      # Python du système (PEP 668).
+      - name: Tests de la pipeline
+        if: env.PORTES_DE_CODE == 'true'
+        run: pipx run --spec pytest==8.3.4 pytest .claude/tests -p no:cacheprovider
+
   auteurs:
     name: Auteurs — aucun commit d'auteur Claude
     runs-on: ubuntu-latest
