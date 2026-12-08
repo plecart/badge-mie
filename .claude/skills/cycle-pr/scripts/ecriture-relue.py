@@ -201,7 +201,7 @@ OLD_MARK, NEW_MARK = "< ", "> "
 # Une ligne de case de plan de QA, en GFM (spec §5.2, §5.3) : un ou plusieurs éléments de liste
 # ouverts sur la ligne, chacun derrière ses blancs ou ses citations `>`, le dernier suivi d'une case
 # et d'un blanc ; le groupe `state` est l'état de la case. C'est `PLAN_QA_CASE` de
-# `test_agent_skills.py` (lot 7a), dont `test_ecriture_relue.py` tient le recueil d'accord.
+# `test_agent_skills.py`, dont `test_ecriture_relue.py` tient le recueil d'accord.
 PLAN_CASE = re.compile(r"^(?:[ \t>]*(?:[-*+]|\d+[.)])[ \t]+)+\[(?P<state>[ \txX])\][ \t]+")
 # Ce que porte une case laissée `[ ]` qui n'attend plus (`execution-qa/SKILL.md` §3, §4, §6 et
 # « Passe finale ») : un échec, consigné ou non, un blocage ou une acceptation — une annotation de

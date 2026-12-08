@@ -821,9 +821,26 @@ def test_une_citation_d_executant_se_reconnait(text: str, expected: bool) -> Non
     assert cites_an_executor(text, ROLE_NAMES) is expected
 
 
+# Un nom de skill entre accents graves.
+BACKTICKED_SKILL = re.compile(r"`([a-z-]+)`")
 # Chaque liste des skills maison écrite en prose : son fichier, le motif du passage qui la porte
 # (groupe 1), et celui d'un nom dans ce passage.
 HOUSE_SKILLS_LISTS = {
+    # L'entrée « Maison » de « Skills du projet », continuée sur les lignes en retrait.
+    "pipeline-config-maison": (
+        ".claude/pipeline.config.md",
+        re.compile(r"^- Maison \(copiés du boilerplate\) : (.*?)\n(?! )", re.MULTILINE | re.DOTALL),
+        BACKTICKED_SKILL,
+    ),
+    # Le paragraphe qui suit l'annonce de l'étape 8, avant celui des skills embarqués.
+    "init-projet-etape-8": (
+        ".claude/skills/init-projet/SKILL.md",
+        re.compile(
+            r"^### 8\. Déployer les skills maison et les skills embarqués\n\n.*?:\n\n(.*?)\n\n",
+            re.MULTILINE | re.DOTALL,
+        ),
+        BACKTICKED_SKILL,
+    ),
     "claude-md-skills-de-la-pipeline": (
         "CLAUDE.md",
         re.compile(r"^## Skills de la pipeline\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL),
@@ -839,8 +856,8 @@ def test_chaque_liste_des_skills_maison_est_celle_du_test(
     path: str, passage: re.Pattern[str], name: re.Pattern[str]
 ) -> None:
     """Un skill maison absent d'une liste, ou de celle du test, rougit ici : il échapperait au
-    second paramétrage du branchement (test suivant) ou à la table des commandes de
-    `CLAUDE.md`."""
+    second paramétrage du branchement (test suivant), au déploiement d'`init-projet` (étape 8) ou à
+    la table des commandes de `CLAUDE.md`."""
     found = passage.search((REPOSITORY_ROOT / path).read_text(encoding="utf-8"))
     assert found, f"la liste des skills maison de `{path}` a changé de forme"
 

@@ -293,8 +293,8 @@ CONFIGURATION_NAMES = ("makefile", "justfile", "dockerfile", "caddyfile", "cront
 
 ALTERNATIVE = (
     "écrire la garde en fonction sur du texte et la voir rouge sur un recueil de formes "
-    "fautives construites en mémoire, à côté du test qui l'applique au dépôt (modèle "
-    "`WORKFLOW_FORMS` de `test_supply_chain.py`) — le dépôt n'est jamais affaibli"
+    "fautives construites en mémoire, à côté du test qui l'applique au dépôt — le dépôt n'est "
+    "jamais affaibli"
 )
 
 
