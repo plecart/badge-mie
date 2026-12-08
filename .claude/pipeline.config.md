@@ -30,7 +30,7 @@ Lues par `cycle-pr`, `execution-qa` et la génération de CI. `n/a` = étape abs
 - test         : npm test                       # vérifiée le 2026-11-18, sortie 0 — Vitest, logique pure
 - test ciblé   : npm test -- <chemin|motif>     # vérifiée le 2026-11-18, sortie 0 — motif = filtre sur le chemin du fichier
 - test brut    : n/a
-- test-pipeline : python -m pytest .claude/tests -p no:cacheprovider   # vérifiée le 2026-12-08, sortie 0 (pytest 8.3.4) — tests des skills, règles, rôles et scripts de la pipeline ; en CI par `pipx run --spec pytest==8.3.4`, le runner n'ayant pas pytest
+- test-pipeline : python -m pytest .claude/tests -p no:cacheprovider   # vérifiée le 2026-12-08, sortie 0 (pytest 8.3.4) — tests des skills, règles, rôles et scripts de la pipeline ; en CI par `pipx run --spec pytest==8.3.4`, le runner n'ayant pas pytest ; pin tenu à la main, aucun bot ne suit une version écrite dans un `run:`
 - lint         : npm run lint                   # vérifiée le 2026-11-18, sortie 0 — ESLint
 - format       : npm run format                 # vérifiée le 2026-11-18, sortie 0 — Prettier, écrit
 - format:check : npm run format:check           # vérifiée le 2026-11-18, sortie 0 — Prettier, vérifie sans écrire
