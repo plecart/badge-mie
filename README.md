@@ -187,7 +187,7 @@ valeur passe à la base sans être affichée, et la base n'en garde que l'emprei
   gestionnaire, hauteurs et mise en page du widget — sa bibliothèque mockée —, API) ; les écrans
   et le rendu du widget, eux, se valident à l'œil.
 - **CI à chaque PR** : audit des dépendances, lint, format, typecheck, tests, et tests de la
-  pipeline de développement (`.claude/tests/`, pytest).
+  pipeline de développement (`.claude/tests/`, pytest et PyYAML).
 
 ## Les décisions
 
