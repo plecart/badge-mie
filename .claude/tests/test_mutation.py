@@ -1,16 +1,9 @@
 """Le harnais de mutation lit sa commande dans « Commandes du projet », avec ou sans titre de pile."""
 
-import importlib.util
-from pathlib import Path
-
 import pytest
+from conftest import REPOSITORY_ROOT, load_script
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / ".claude" / "skills" / "cycle-pr" / "scripts" / "mutation.py"
-_spec = importlib.util.spec_from_file_location("mutation", SCRIPT)
-assert _spec and _spec.loader
-mutation = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mutation)
+mutation = load_script("cycle-pr", "mutation")
 
 UNTITLED = """## Commandes du projet
 - test         : npm test
@@ -71,5 +64,6 @@ def test_project_command_refuse_une_pile_absente(tmp_path, text, stack):
 
 
 def test_la_suite_se_construit_sur_la_config_du_depot_sans_pile_nommee():
-    suite = mutation.Suite.from_spec(ROOT, {"targets": [], "reporter": "vitest"})
-    assert suite.command == mutation.project_command(ROOT / mutation.CONFIG, "test ciblé", "")
+    suite = mutation.Suite.from_spec(REPOSITORY_ROOT, {"targets": [], "reporter": "vitest"})
+    config = REPOSITORY_ROOT / mutation.CONFIG
+    assert suite.command == mutation.project_command(config, "test ciblé", "")
