@@ -18,6 +18,17 @@ import type { KeyValueStorage } from "./week-store";
 const SETTINGS_KEY = "reglages";
 
 /**
+ * Le nombre d'enregistrements réussis de chaque espace, depuis le lancement : une lecture qui en
+ * voit passer un entre son départ et sa réponse ({@link loadWorkday}) a pu lire la valeur d'avant.
+ */
+const savesBySpace = new WeakMap<KeyValueStorage, number>();
+
+/** Rend le nombre d'enregistrements réussis d'un espace, depuis le lancement. */
+function savesOf(storage: KeyValueStorage): number {
+  return savesBySpace.get(storage) ?? 0;
+}
+
+/**
  * Range la durée de la journée dans le cache. Une écriture manquée ne lève pas : elle suit une
  * lecture ou une écriture réussie sur le serveur, qui a donc la valeur, et la lecture suivante la
  * rapporte.
@@ -55,12 +66,13 @@ export async function readCachedWorkday(
 }
 
 /**
- * Charge la durée de la journée depuis le serveur : réussie, la lecture est gardée en cache, puis
- * affichée. La valeur en cache n'est pas affichée ici : l'appelant l'a déjà, de
+ * Charge la durée de la journée depuis le serveur : réussie, la lecture est affichée, puis gardée
+ * en cache. La valeur en cache n'est pas affichée ici : l'appelant l'a déjà, de
  * {@link readCachedWorkday}.
  *
- * Une lecture partie avant un {@link saveWorkday} et revenue après lui affiche et garde la valeur
- * d'avant l'écriture, jusqu'à la lecture suivante.
+ * Une lecture qui voit réussir un {@link saveWorkday} du même espace entre son départ et sa réponse
+ * n'affiche ni ne garde rien : partie avant l'écriture, ou pendant, elle a pu lire la valeur
+ * d'avant. Un enregistrement refusé ne l'écarte pas : la valeur du serveur reste la seule crue.
  *
  * @param dependencies.storage - L'espace local du jeton.
  * @param dependencies.read - La lecture du réglage sur le serveur, jeton compris.
@@ -80,10 +92,14 @@ export async function loadWorkday(
   },
   show: (minutes: number) => void,
 ): Promise<void> {
+  const saves = savesOf(storage);
   try {
     const minutes = await read();
-    await cacheWorkday(storage, minutes);
+    if (savesOf(storage) !== saves) return;
+    // Affichée et confiée au cache dans la même tâche que la vérification : un enregistrement ne
+    // peut pas s'y glisser entre les deux.
     show(minutes);
+    await cacheWorkday(storage, minutes);
   } catch (error) {
     if (error instanceof TokenRejectedError) throw error;
   }
@@ -91,7 +107,8 @@ export async function loadWorkday(
 
 /**
  * Enregistre une nouvelle durée de la journée : sur le serveur d'abord, puis, réussie, dans le
- * cache. Refusée, rien n'est gardé ni mis en attente.
+ * cache, en écartant les lectures du même espace encore en cours ({@link loadWorkday}). Refusée,
+ * rien n'est gardé ni mis en attente.
  *
  * @param dependencies.storage - L'espace local du jeton.
  * @param dependencies.write - L'écriture du réglage sur le serveur, jeton compris.
@@ -111,5 +128,6 @@ export async function saveWorkday(
   minutes: number,
 ): Promise<void> {
   await write(minutes);
+  savesBySpace.set(storage, savesOf(storage) + 1);
   await cacheWorkday(storage, minutes);
 }
