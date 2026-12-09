@@ -3,15 +3,14 @@
  * qu'il compte — sa durée, ou le crédit d'un férié (`durationText`) — (issue #3, « Décisions »,
  * point 7). Une heure se touche pour la corriger quand le jour se corrige (issue #4, critères
  * « Écran »). Un jour non travaillé a sa carte grisée ; celle d'aujourd'hui reste mise en évidence
- * (ADR-0001, « Propositions UX »). Une durée qui atteint la journée de travail s'écrit en vert
- * d'accent, et celle d'aujourd'hui en cours avance en direct en sautillant (issue #33). Sous
- * TalkBack, une heure ou une durée qui affiche « - » se lit par son état (issue #57). Tant que la
- * semaine se charge, les deux heures et la durée laissent place à des squelettes (`./Skeleton`),
- * et chaque heure se lit « en chargement » (issue #42).
+ * (ADR-0001, « Propositions UX »). Une durée qui atteint la journée de travail réglée s'écrit en
+ * vert d'accent (issue #69), et celle d'aujourd'hui en cours avance en direct en sautillant
+ * (issue #33). Sous TalkBack, une heure ou une durée qui affiche « - » se lit par son état (issue
+ * #57). Tant que la semaine se charge, les deux heures et la durée laissent place à des squelettes
+ * (`./Skeleton`), et chaque heure se lit « en chargement » (issue #42).
  */
 
 import {
-  DEFAULT_WORKDAY_MINUTES,
   formatDuration,
   isLive,
   type PresenceDay,
@@ -57,11 +56,11 @@ const TIME_FIELDS: readonly TimeField[] = ["arrivee", "depart"];
 const FUTURE_OPACITY = 0.45;
 
 /**
- * Les gabarits des squelettes : une heure, de chiffres tabulaires, a toujours la largeur de
- * « 00:00 » ; une durée type, celle de la journée de travail par défaut, « 8 h 30 ».
+ * Le gabarit du squelette d'une heure : de chiffres tabulaires, elle a toujours la largeur de
+ * « 00:00 ». Celui de la durée est une durée type, la journée de travail réglée
+ * (`formatDuration(workday)`).
  */
 const TIME_TEMPLATE = "00:00";
-const DURATION_TEMPLATE = formatDuration(DEFAULT_WORKDAY_MINUTES);
 
 /**
  * Le sautillement de la durée en direct (issue #33, décision « Animation ») : le chiffre monte de
@@ -89,6 +88,8 @@ function cardBackground(day: WeekDay, palette: Palette): string {
  * @param loading - Vrai tant que la semaine se charge (`isLoading` de `./week-store`) : les heures
  *   et la durée sont des squelettes.
  * @param now - L'heure courante `HH:MM` pour la carte d'aujourd'hui, `undefined` pour toute autre.
+ * @param workday - La durée d'une journée de travail réglée, en minutes : le vert d'une journée
+ *   atteinte, le crédit d'un férié non pointé, le gabarit du squelette de la durée.
  * @param onEdit - Ouvre la correction d'une heure ; `undefined` si le jour ne se corrige pas.
  */
 export function DayCard({
@@ -97,6 +98,7 @@ export function DayCard({
   presence,
   loading,
   now,
+  workday,
   onEdit,
   palette,
 }: {
@@ -105,6 +107,7 @@ export function DayCard({
   presence: PresenceDay | undefined;
   loading: boolean;
   now: string | undefined;
+  workday: number;
   onEdit: ((field: TimeField) => void) | undefined;
   palette: Palette;
 }) {
@@ -113,12 +116,12 @@ export function DayCard({
     styles.duration,
     {
       color:
-        presence && reachesWorkday(presence, DEFAULT_WORKDAY_MINUTES, now)
+        presence && reachesWorkday(presence, workday, now)
           ? palette.accent
           : palette.fg,
     },
   ];
-  const shownDuration = presence ? durationText(presence, now) : "";
+  const shownDuration = presence ? durationText(presence, workday, now) : "";
   return (
     <View
       style={[
@@ -160,7 +163,7 @@ export function DayCard({
       >
         {loading ? (
           <Skeleton
-            template={DURATION_TEMPLATE}
+            template={formatDuration(workday)}
             textStyle={styles.duration}
             palette={palette}
           />

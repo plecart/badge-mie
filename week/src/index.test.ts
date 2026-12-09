@@ -17,7 +17,7 @@ import {
   isoWeekYear,
   isTime,
   isTimeOrNull,
-  isWorkday,
+  isWorkdayMinutes,
   mondayOf,
   type PresenceDay,
   reachesWorkday,
@@ -423,11 +423,11 @@ describe("DEFAULT_WORKDAY_MINUTES", () => {
   });
 });
 
-describe("isWorkday", () => {
+describe("isWorkdayMinutes", () => {
   it.each([1, 510, 1440])(
     "accepte %i, une journée entière de 1 à 1440 minutes",
     (value) => {
-      expect(isWorkday(value)).toBe(true);
+      expect(isWorkdayMinutes(value)).toBe(true);
     },
   );
 
@@ -435,7 +435,7 @@ describe("isWorkday", () => {
   it.each([[0], [1441], [7.5], ["420"], [null], [undefined], [NaN]])(
     "refuse %o, qui n'est pas un entier de minutes de 1 à 1440",
     (value) => {
-      expect(isWorkday(value)).toBe(false);
+      expect(isWorkdayMinutes(value)).toBe(false);
     },
   );
 });

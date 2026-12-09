@@ -60,8 +60,13 @@ const WRITE_DAY = `
 /**
  * La journée de travail d'un utilisateur, en minutes : la colonne `journee`, un `smallint` que
  * `pg` rend en nombre (`parseInteger` enregistré pour l'OID 21, `int2`, `lib/textParsers.js` de
- * `pg-types` 2.2.0, lu le 2026-12-09). L'utilisateur existe : son identifiant vient de
- * `FIND_USER`.
+ * `pg-types` 2.2.0, lu le 2026-12-09).
+ *
+ * Précondition de `readWorkday` comme de `writeWorkday` : l'utilisateur existe. Son identifiant
+ * vient de `findUser`, et aucun script ne supprime d'utilisateur (`jeton` n'a que `creer` et
+ * `tourner`). Sans lui, `readWorkday` lèverait une `TypeError`, que Hono rend en 500
+ * (`errorHandler` de `dist/hono-base.js`, hono 4.13.19, lu le 2026-12-09), et `writeWorkday`
+ * n'écrirait rien.
  */
 const READ_WORKDAY = `
   select journee

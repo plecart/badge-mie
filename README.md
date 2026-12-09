@@ -61,9 +61,10 @@ flowchart LR
 ```
 
 - **L'application ne parle jamais à Postgres** : une Neon Function, à côté de la base, expose
-  deux routes, `GET /semaines/:lundi` et `PUT /jours/:date`.
-- **Local d'abord, envoi ensuite** : chaque `PUT` porte l'état complet d'un jour et le dernier
-  écrit l'emporte, si bien que rejouer un envoi n'abîme rien.
+  quatre routes : `GET /semaines/:lundi` et `PUT /jours/:date` pour les journées, `GET` et
+  `PUT /reglages` pour la durée de la journée de travail.
+- **Local d'abord, envoi ensuite** : chaque `PUT /jours` porte l'état complet d'un jour et le
+  dernier écrit l'emporte, si bien que rejouer un envoi n'abîme rien.
 - **Un jeton par utilisateur plutôt qu'un compte** : la base n'en garde que l'empreinte SHA-256,
   par laquelle la Function retrouve l'utilisateur ; une requête ne lit et n'écrit que ses
   pointages, et un jeton inconnu est refusé. Le jeton n'est jamais compilé dans l'APK (ADR-0001,

@@ -13,13 +13,15 @@
  * la File d'envoi, que l'écran relance à son ouverture, au retour du réseau et au retour au premier
  * plan (issue #4, décision 8). Tant qu'une semaine se charge, ses valeurs laissent place à des
  * squelettes, qui pulsent ensemble tant que la semaine affichée se charge (`./Skeleton`, issue
- * #42).
+ * #42). L'objectif de la semaine, le crédit d'un férié non pointé et le vert d'une journée atteinte
+ * suivent la journée de travail réglée, la même pour toute semaine (issue #69) : celle du cache à
+ * l'ouverture, puis celle du serveur, relue à l'ouverture et au retour au premier plan
+ * (`./settings-store`).
  */
 
 import {
   addWeeks,
   dayMinutes,
-  DEFAULT_WORKDAY_MINUTES,
   mondayOf,
   type PresenceDay,
   weekDays,
@@ -38,7 +40,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { readWeek, TokenRejectedError, writeDay } from "./api";
+import { readSettings, readWeek, TokenRejectedError, writeDay } from "./api";
 import { followCurrentWeek, isCurrentWeek } from "./current-week";
 import { DayCard } from "./DayCard";
 import {
@@ -48,13 +50,14 @@ import {
   TOTAL_SLOT_TEMPLATE,
   totalSpoken,
   totalText,
-  WEEK_TARGET_TEXT,
   weekHeaderLabel,
   weekOverline,
+  weekTargetText,
 } from "./labels";
 import type { TimeField } from "./punch";
 import { PunchDock } from "./PunchDock";
 import { createSendQueue, justEmptied } from "./send-queue";
+import { loadWorkday } from "./settings-store";
 import { Skeleton, SkeletonPulse } from "./Skeleton";
 import { FONTS, type Palette, TABULAR_NUMS, usePalette } from "./theme";
 import { useClock } from "./use-clock";
@@ -92,19 +95,24 @@ const SAVED_VISIBLE_MS = 3000;
 const SAVED_FADE_MS = 1000;
 
 /**
- * @param token - Le jeton d'accès, pour lire et écrire les journées sur le serveur.
- * @param storage - L'espace local du jeton (`./token-space`), où se rangent sa File d'envoi et
- *   l'état local de ses semaines.
+ * @param token - Le jeton d'accès, pour lire et écrire les journées et le réglage sur le serveur.
+ * @param storage - L'espace local du jeton (`./token-space`), où se rangent sa File d'envoi,
+ *   l'état local de ses semaines et le cache de son réglage.
+ * @param initialWorkday - La journée de travail réglée, en minutes, lue du cache de l'espace
+ *   (`readCachedWorkday` de `./settings-store`) : l'objectif s'affiche dès l'ouverture à la
+ *   dernière valeur connue, sans attendre le serveur, qui la remplace s'il en rend une autre.
  * @param onTokenRejected - Appelé quand le serveur refuse le jeton, à la lecture d'une semaine
- *   comme à l'envoi de la file ; il peut l'être plusieurs fois pour un même refus.
+ *   ou du réglage comme à l'envoi de la file ; il peut l'être plusieurs fois pour un même refus.
  */
 export function WeekScreen({
   token,
   storage,
+  initialWorkday,
   onTokenRejected,
 }: {
   token: string;
   storage: KeyValueStorage;
+  initialWorkday: number;
   onTokenRejected: () => void;
 }) {
   const palette = usePalette();
@@ -130,6 +138,8 @@ export function WeekScreen({
   const reload = () => setReloads((count) => count + 1);
   // Le nombre de jours en attente d'envoi, `null` tant que la file ne l'a pas dit.
   const [pending, setPending] = useState<number | null>(null);
+  // La journée de travail réglée, en minutes, pour toute semaine affichée.
+  const [workday, setWorkday] = useState(initialWorkday);
   const reportTokenRejected = useEffectEvent(onTokenRejected);
 
   // Une file par jeton, dans son espace, qui envoie avec lui ; `reportTokenRejected` appelle
@@ -171,6 +181,30 @@ export function WeekScreen({
       current = false;
     };
   }, [monday, token, storage, queue, reloads]);
+
+  // La journée réglée, relue sur le serveur à l'ouverture de l'écran et au retour au premier plan ;
+  // sans réseau, celle déjà affichée reste.
+  useEffect(() => {
+    // Une lecture d'un autre jeton, ou d'un écran démonté, n'affiche plus rien.
+    let current = true;
+    const load = () =>
+      loadWorkday({ storage, read: () => readSettings(token) }, (minutes) => {
+        if (current) setWorkday(minutes);
+      }).catch((error: unknown) => {
+        // Seul un jeton refusé remonte de `loadWorkday`.
+        if (current && error instanceof TokenRejectedError) {
+          reportTokenRejected();
+        }
+      });
+    void load();
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") void load();
+    });
+    return () => {
+      current = false;
+      appState.remove();
+    };
+  }, [token, storage]);
 
   // Les déclencheurs de la relance (issue #4, décision 8) : l'ouverture de l'écran, le retour du
   // réseau, le retour au premier plan, qui relit aussi la semaine affichée et le nombre de jours
@@ -232,6 +266,7 @@ export function WeekScreen({
               isCurrent={isCurrentWeek(page, currentMonday)}
               clock={clock}
               pending={pending}
+              workday={workday}
               onEdit={gestures.edit}
               onStep={step}
               palette={palette}
@@ -271,6 +306,8 @@ export function WeekScreen({
  *   d'accent.
  * @param clock - La date du jour et l'heure courante.
  * @param pending - Le nombre de jours en attente d'envoi, `null` tant que la file ne l'a pas dit.
+ * @param workday - La journée de travail réglée, en minutes : l'objectif, le crédit d'un férié non
+ *   pointé, le vert d'une journée atteinte.
  * @param onEdit - Ouvre la correction d'une heure d'un jour lu.
  * @param onStep - Change de semaine : `1` la suivante, `-1` la précédente.
  */
@@ -280,6 +317,7 @@ function WeekPage({
   isCurrent,
   clock,
   pending,
+  workday,
   onEdit,
   onStep,
   palette,
@@ -289,6 +327,7 @@ function WeekPage({
   isCurrent: boolean;
   clock: ReturnType<typeof useClock>;
   pending: number | null;
+  workday: number;
   onEdit: (day: PresenceDay, field: TimeField) => void;
   onStep: (step: WeekStep) => void;
   palette: Palette;
@@ -303,11 +342,7 @@ function WeekPage({
   // (`dayMinutes`).
   const total =
     days &&
-    weekTotal(
-      days.map((day) =>
-        dayMinutes(day, DEFAULT_WORKDAY_MINUTES, nowOn(day.jour)),
-      ),
-    );
+    weekTotal(days.map((day) => dayMinutes(day, workday, nowOn(day.jour))));
   const shownTotal = totalText(total);
   // Le style du total, que prennent aussi le gabarit de sa case et son squelette.
   const totalStyle = [styles.metaText, styles.totalValue];
@@ -341,7 +376,7 @@ function WeekPage({
           <View
             style={styles.total}
             accessible
-            accessibilityLabel={totalSpoken(shownTotal)}
+            accessibilityLabel={totalSpoken(shownTotal, workday)}
           >
             <Text style={[styles.metaText, { color: palette.muted }]}>
               {TOTAL_LABEL}
@@ -368,7 +403,7 @@ function WeekPage({
               </View>
             )}
             <Text style={[styles.metaText, { color: palette.muted }]}>
-              {WEEK_TARGET_TEXT}
+              {weekTargetText(workday)}
             </Text>
           </View>
           <SendIndicator count={pending} palette={palette} />
@@ -394,6 +429,7 @@ function WeekPage({
               presence={presence}
               loading={loading}
               now={nowOn(day.date)}
+              workday={workday}
               // Jamais un jour futur, ni tant que la semaine n'est pas connue, même injoignable,
               // à la différence du pointage (`pressPunch`) : un jour passé a très probablement
               // des heures sur le serveur, et une heure posée sur une journée supposée vide

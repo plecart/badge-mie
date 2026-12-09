@@ -14,7 +14,6 @@
 import {
   dayLabel,
   dayMinutes,
-  DEFAULT_WORKDAY_MINUTES,
   formatDuration,
   isoWeek,
   isoWeekYear,
@@ -159,18 +158,23 @@ export function editMessage(field: TimeField, time: string | null): string {
  * Rend ce qu'affiche la carte d'un jour à la place de sa durée.
  *
  * @param day - La journée de la carte.
+ * @param workday - La durée d'une journée de travail en minutes, le crédit d'un férié non pointé.
  * @param now - L'heure courante `HH:MM` pour la carte d'aujourd'hui, absente pour toute autre.
  * @returns Ce que compte le jour ({@link dayMinutes}), formaté : sa durée (« 8 h 35 ») s'il a ses
  *   deux heures, sa durée en direct aujourd'hui commencé et non terminé, de l'arrivée à `now`
- *   (« 0 h 00 » à l'heure d'arrivée), « 8 h 30 » pour un férié du lundi au vendredi sans aucune
- *   heure ; sinon « en cours » aujourd'hui tant que `now` précède l'arrivée, et pour lui seul
- *   (issue #33, « Arrivée à venir »), un férié compris ; « - » pour tout autre jour qui a une
- *   heure sans l'autre ; rien pour un jour sans aucune heure.
+ *   (« 0 h 00 » à l'heure d'arrivée), la journée `workday` (« 8 h 30 » pour 510) pour un férié du
+ *   lundi au vendredi sans aucune heure ; sinon « en cours » aujourd'hui tant que `now` précède
+ *   l'arrivée, et pour lui seul (issue #33, « Arrivée à venir »), un férié compris ; « - » pour
+ *   tout autre jour qui a une heure sans l'autre ; rien pour un jour sans aucune heure.
  * @throws {RangeError} si `day.jour` n'est pas une date réelle, ou sur `now` ou une heure lue mal
  *   formés, comme {@link dayMinutes}.
  */
-export function durationText(day: PresenceDay, now?: string): string {
-  const minutes = dayMinutes(day, DEFAULT_WORKDAY_MINUTES, now);
+export function durationText(
+  day: PresenceDay,
+  workday: number,
+  now?: string,
+): string {
+  const minutes = dayMinutes(day, workday, now);
   if (minutes !== null) return formatDuration(minutes);
   if (day.arrivee === null && day.depart === null) return "";
   return now !== undefined && day.depart === null ? "en cours" : MISSING;
@@ -239,14 +243,14 @@ export const TOTAL_LABEL = "Total";
 
 /**
  * Le gabarit de la case du total : le plus large des totaux d'une semaine sous 100 h, chiffres à
- * chasse fixe. La case en prend la largeur et y cale le total à droite, pour que
- * {@link WEEK_TARGET_TEXT} ne bouge pas d'une semaine à l'autre (arrêt visuel de #42,
+ * chasse fixe. La case en prend la largeur et y cale le total à droite, pour que l'objectif
+ * ({@link weekTargetText}) ne bouge pas d'une semaine à l'autre (arrêt visuel de #42,
  * 2026-12-03). Un total de 100 h ou plus, hors d'une semaine de travail, élargirait la case.
  */
 export const TOTAL_SLOT_TEMPLATE = formatDuration(99 * 60);
 
 /**
- * Rend le total de la semaine, sur la ligne du total devant {@link WEEK_TARGET_TEXT}.
+ * Rend le total de la semaine, sur la ligne du total devant son objectif ({@link weekTargetText}).
  *
  * @param minutes - Le total en minutes, `null` tant que rien n'est lu de la semaine.
  * @returns Le total formaté (« 11 h 42 »), {@link MISSING_TOTAL} (« - h -- ») s'il est inconnu.
@@ -256,10 +260,16 @@ export function totalText(minutes: number | null): string {
 }
 
 /**
- * Ce qui suit le total de la semaine : son objectif, « / 42 h 30 » (ADR-0001, « Décision »,
- * point 5), affiché sur toute semaine, passée comprise.
+ * Rend ce qui suit le total de la semaine : son objectif, cinq journées de travail (ADR-0001,
+ * « Décision », point 5), affiché sur toute semaine, passée comprise, à la journée réglée du
+ * moment (issue #69, « Décisions », « Une valeur unique, sans historique »).
+ *
+ * @example weekTargetText(510) // « / 42 h 30 »
+ * @param workday - La durée d'une journée de travail en minutes.
  */
-export const WEEK_TARGET_TEXT = `/ ${formatDuration(weekTarget(DEFAULT_WORKDAY_MINUTES))}`;
+export function weekTargetText(workday: number): string {
+  return `/ ${formatDuration(weekTarget(workday))}`;
+}
 
 /**
  * Rend ce que TalkBack lit de toute la ligne du total, un seul élément fait de trois textes — le
@@ -267,13 +277,17 @@ export const WEEK_TARGET_TEXT = `/ ${formatDuration(weekTarget(DEFAULT_WORKDAY_M
  *
  * @param shown - Le total, {@link totalText} : {@link MISSING_TOTAL} tant que rien n'est lu de la
  *   semaine, que la case l'affiche — semaine injoignable — ou porte à sa place un squelette.
- * @returns « Total en chargement / 42 h 30 » pour {@link MISSING_TOTAL}, lu par son état plutôt
- *   que par ses tirets (issue #57) ; « Total 11 h 42 / 42 h 30 » sinon.
+ * @param workday - La durée d'une journée de travail en minutes, d'où l'objectif
+ *   ({@link weekTargetText}).
+ * @returns À la journée de 510 minutes, « Total en chargement / 42 h 30 » pour
+ *   {@link MISSING_TOTAL}, lu par son état plutôt que par ses tirets (issue #57) ;
+ *   « Total 11 h 42 / 42 h 30 » sinon.
  */
-export function totalSpoken(shown: string): string {
+export function totalSpoken(shown: string, workday: number): string {
+  const target = weekTargetText(workday);
   return shown === MISSING_TOTAL
-    ? `${loadingSpoken(TOTAL_LABEL)} ${WEEK_TARGET_TEXT}`
-    : `${TOTAL_LABEL} ${shown} ${WEEK_TARGET_TEXT}`;
+    ? `${loadingSpoken(TOTAL_LABEL)} ${target}`
+    : `${TOTAL_LABEL} ${shown} ${target}`;
 }
 
 /**

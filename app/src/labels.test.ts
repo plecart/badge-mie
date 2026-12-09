@@ -22,9 +22,9 @@ import {
   totalSpoken,
   TOTAL_SLOT_TEMPLATE,
   totalText,
-  WEEK_TARGET_TEXT,
   weekHeaderLabel,
   weekOverline,
+  weekTargetText,
   WIDGET_CONFIRM,
   WIDGET_PUNCH_LABELS,
 } from "./labels";
@@ -228,8 +228,15 @@ describe("durationText", () => {
       "",
       emptyDay("2026-11-01"),
     ],
-  ])("affiche pour %s (heure courante : %s) « %s »", (_, now, text, day) => {
-    expect(durationText(day, now)).toBe(text);
+  ])(
+    "affiche pour %s (heure courante : %s) « %s », à la journée de 510 minutes",
+    (_, now, text, day) => {
+      expect(durationText(day, 510, now)).toBe(text);
+    },
+  );
+
+  it("affiche pour un férié en semaine sans aucune heure la journée réglée, « 7 h 00 » à 420 minutes", () => {
+    expect(durationText(holiday(null, null), 420)).toBe("7 h 00");
   });
 });
 
@@ -267,10 +274,16 @@ describe("totalText", () => {
   );
 });
 
-describe("WEEK_TARGET_TEXT", () => {
-  it("écrit après le total l'objectif de la semaine, « / 42 h 30 »", () => {
-    expect(WEEK_TARGET_TEXT).toBe("/ 42 h 30");
-  });
+describe("weekTargetText", () => {
+  it.each([
+    [510, "/ 42 h 30"],
+    [420, "/ 35 h 00"],
+  ])(
+    "écrit après le total l'objectif de la semaine, cinq journées de %i minutes : « %s »",
+    (workday, text) => {
+      expect(weekTargetText(workday)).toBe(text);
+    },
+  );
 });
 
 describe("editHint", () => {
@@ -296,7 +309,7 @@ describe("la lecture sous TalkBack d'une valeur encore inconnue", () => {
       "la ligne du total",
       "- h --",
       "Total en chargement / 42 h 30",
-      totalSpoken,
+      (shown: string) => totalSpoken(shown, 510),
     ],
     ["l'arrivée du widget", "-", "Arrivée non pointée", timeSlot("arrivee")],
     ["le départ du widget", "-", "Départ non pointé", timeSlot("depart")],
@@ -307,8 +320,18 @@ describe("la lecture sous TalkBack d'une valeur encore inconnue", () => {
 });
 
 describe("la lecture sous TalkBack d'une valeur connue", () => {
-  it("lit toute la ligne d'un total connu, « Total 11 h 42 / 42 h 30 »", () => {
-    expect(totalSpoken("11 h 42")).toBe("Total 11 h 42 / 42 h 30");
+  it.each([
+    [510, "Total 11 h 42 / 42 h 30"],
+    [420, "Total 11 h 42 / 35 h 00"],
+  ])(
+    "lit toute la ligne d'un total connu, à la journée de %i minutes : « %s »",
+    (workday, phrase) => {
+      expect(totalSpoken("11 h 42", workday)).toBe(phrase);
+    },
+  );
+
+  it("lit l'objectif de la journée réglée sur la ligne d'un total encore inconnu, « Total en chargement / 35 h 00 » à 420 minutes", () => {
+    expect(totalSpoken("- h --", 420)).toBe("Total en chargement / 35 h 00");
   });
 
   it.each([

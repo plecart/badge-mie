@@ -1,9 +1,10 @@
 /**
- * La racine de l'application : charge les polices, le jeton et l'espace local du jeton, puis
- * choisit l'écran. Sans routeur, deux écrans : celui du jeton tant qu'aucun n'est enregistré,
- * celui de la semaine ensuite, sur les données de son jeton (issue #68). Au premier lancement de
- * cette version, l'ouverture de l'espace du jeton du coffre y reprend les données des anciennes
- * clés fixes, si le widget ne l'a pas déjà fait (`openSpace` de `./local-space`).
+ * La racine de l'application : charge les polices, le jeton, l'espace local du jeton et la journée
+ * de travail réglée gardée dans cet espace, puis choisit l'écran. Sans routeur, deux écrans :
+ * celui du jeton tant qu'aucun n'est enregistré, celui de la semaine ensuite, sur les données de
+ * son jeton (issue #68). Au premier lancement de cette version, l'ouverture de l'espace du jeton
+ * du coffre y reprend les données des anciennes clés fixes, si le widget ne l'a pas déjà fait
+ * (`openSpace` de `./local-space`).
  */
 
 import { useFonts } from "expo-font";
@@ -11,6 +12,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { Session } from "./local-space";
+import { readCachedWorkday } from "./settings-store";
 import { FONT_SOURCES } from "./theme";
 import { TokenScreen } from "./TokenScreen";
 import { tokenSpace } from "./token-space";
@@ -18,15 +20,25 @@ import { clearToken, readToken } from "./token-vault";
 import { WeekScreen } from "./WeekScreen";
 import { refreshWidget } from "./widget-handler";
 
-/** Ouvre la session d'un jeton : son espace local, par `./token-space`. */
-async function openSession(token: string): Promise<Session> {
-  return { token, storage: await tokenSpace(token) };
+/**
+ * Une session de l'app : un jeton, son espace local, et la journée réglée lue du cache de cet
+ * espace, que l'écran de la semaine affiche dès son ouverture, sans attendre le serveur.
+ */
+type AppSession = Session & { workday: number };
+
+/**
+ * Ouvre la session d'un jeton : son espace local, par `./token-space`, puis la journée réglée de
+ * son cache, dont la lecture ne lève jamais (`readCachedWorkday`).
+ */
+async function openSession(token: string): Promise<AppSession> {
+  const storage = await tokenSpace(token);
+  return { token, storage, workday: await readCachedWorkday(storage) };
 }
 
 export function App() {
   const [fontsLoaded, fontError] = useFonts(FONT_SOURCES);
   // `undefined` tant que le coffre et l'espace n'ont pas répondu, `null` sans jeton.
-  const [session, setSession] = useState<Session | null>();
+  const [session, setSession] = useState<AppSession | null>();
 
   useEffect(() => {
     // Un coffre illisible vaut un coffre vide, comme un espace qui ne s'ouvre pas : le jeton se
@@ -70,6 +82,7 @@ export function App() {
         <WeekScreen
           token={session.token}
           storage={session.storage}
+          initialWorkday={session.workday}
           onTokenRejected={forgetToken}
         />
       )}
