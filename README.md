@@ -11,12 +11,17 @@ APK, ni store ni compte, et le minimum de pièces mobiles.
 ## Ce que fait l'application
 
 - **La semaine en cours sur un écran**, du lundi au dimanche : pour chaque jour, l'arrivée, le
-  départ et la durée, en vert dès 8 h 30 pointées ; en haut, la semaine et son année, puis le
-  total d'heures sur l'objectif de 42 h 30. Un glissement horizontal change de semaine, vers les
-  semaines passées comme vers les semaines à venir, consultables sans être modifiables. La journée
-  en cours compte en direct : sa durée et le total avancent à chaque minute. Le samedi, le
-  dimanche et les jours fériés sont grisés, mais on peut y pointer ; un férié non pointé du lundi
-  au vendredi compte 8 h 30.
+  départ et la durée, en vert dès une journée pointée, 8 h 30 par défaut ; en haut, la semaine et
+  son année, puis le total d'heures sur l'objectif de cinq journées, 42 h 30 par défaut. Un
+  glissement horizontal change de semaine, vers les semaines passées comme vers les semaines à
+  venir, consultables sans être modifiables. La journée en cours compte en direct : sa durée et le
+  total avancent à chaque minute. Le samedi, le dimanche et les jours fériés sont grisés, mais on
+  peut y pointer ; un férié non pointé du lundi au vendredi compte une journée.
+- **Régler la durée de sa journée** : l'engrenage en haut à droite ouvre l'écran Réglages, où la
+  durée d'une journée se choisit à la minute avec le sélecteur natif d'Android. Elle est
+  enregistrée dès la validation, et refusée sans réseau. Changer la durée recalcule aussi les
+  semaines passées : c'est une valeur unique, sans historique, et les heures pointées ne bougent
+  pas.
 - **Pointer d'un geste** : un seul bouton, à maintenir environ une demi-seconde, qui pointe l'arrivée
   puis le départ. « Annuler » reste visible cinq secondes.
 - **Corriger à la main** n'importe quelle heure, avec le sélecteur natif d'Android.

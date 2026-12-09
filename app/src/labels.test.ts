@@ -1,6 +1,7 @@
 import { emptyDay, type PresenceDay } from "@badge-mie/week";
 import { describe, expect, it } from "vitest";
 import {
+  BACK_LABEL,
   CONFIRM_LABELS,
   DEPARTURE_TOO_EARLY,
   DURATION_LABEL,
@@ -17,6 +18,8 @@ import {
   punchMessage,
   REFUSAL_TEXTS,
   SAVED,
+  SETTING_NOT_SAVED,
+  SETTINGS_TITLE,
   TIME_LABELS,
   timeSpoken,
   totalSpoken,
@@ -24,9 +27,11 @@ import {
   totalText,
   weekHeaderLabel,
   weekOverline,
+  weekTargetSentence,
   weekTargetText,
   WIDGET_CONFIRM,
   WIDGET_PUNCH_LABELS,
+  WORKDAY_LABEL,
 } from "./labels";
 import type { TimeField } from "./punch";
 
@@ -284,6 +289,33 @@ describe("weekTargetText", () => {
       expect(weekTargetText(workday)).toBe(text);
     },
   );
+});
+
+describe("weekTargetSentence", () => {
+  it.each([
+    [510, "soit 42 h 30 par semaine"],
+    [444, "soit 37 h 00 par semaine"],
+  ])(
+    "dit sous une journée de %i minutes l'objectif de la semaine qui en découle : « %s »",
+    (workday, text) => {
+      expect(weekTargetSentence(workday)).toBe(text);
+    },
+  );
+});
+
+describe("les textes de l'écran Réglages", () => {
+  it.each([
+    ["son titre, nom de l'engrenage qui l'ouvre", SETTINGS_TITLE, "Réglages"],
+    ["le nom du réglage", WORKDAY_LABEL, "Durée d'une journée"],
+    [
+      "le refus d'un enregistrement",
+      SETTING_NOT_SAVED,
+      "Serveur injoignable, réglage non enregistré",
+    ],
+    ["le nom de « ← » sous TalkBack", BACK_LABEL, "Retour"],
+  ])("écrit %s « %s »", (_, text, expected) => {
+    expect(text).toBe(expected);
+  });
 });
 
 describe("editHint", () => {
