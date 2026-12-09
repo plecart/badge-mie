@@ -3,14 +3,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DayRejectedError,
   dayRequest,
+  expectSuccess,
   parseDayResponse,
+  parseSettingsResponse,
   parseWeekResponse,
+  readSettings,
+  readSettingsRequest,
   readWeek,
   REQUEST_TIMEOUT_MS,
   ServerUnreachableError,
   TokenRejectedError,
   weekRequest,
   writeDay,
+  writeSettings,
+  writeSettingsRequest,
 } from "./api";
 import { API_URL } from "./api-url";
 import { stubFetch, useFakeTimers } from "./fake-fetch";
@@ -200,6 +206,118 @@ describe("parseDayResponse", () => {
   );
 });
 
+describe("readSettingsRequest", () => {
+  it("vise la route des réglages", () => {
+    expect(readSettingsRequest("jeton-de-test").url).toBe(
+      `${API_URL}/reglages`,
+    );
+  });
+
+  it("porte le jeton en en-tête Authorization Bearer", () => {
+    const { init } = readSettingsRequest("jeton-de-test");
+    expect(new Headers(init.headers).get("Authorization")).toBe(
+      "Bearer jeton-de-test",
+    );
+  });
+});
+
+describe("parseSettingsResponse", () => {
+  it.each([1, 420, 1440])(
+    "rend la journée de %i minutes d'une réponse 200",
+    (journee) => {
+      expect(parseSettingsResponse(200, { journee })).toBe(journee);
+    },
+  );
+
+  it("accepte tout statut 2xx", () => {
+    expect(parseSettingsResponse(299, { journee: 420 })).toBe(420);
+  });
+
+  it("ignore les autres réglages que porterait la réponse", () => {
+    expect(parseSettingsResponse(200, { journee: 420, rappels: true })).toBe(
+      420,
+    );
+  });
+
+  it.each([
+    ["illisible", undefined],
+    ["d'une journée", { journee: 420 }],
+  ])(
+    "lève TokenRejectedError quand le serveur refuse le jeton (401), corps %s",
+    (_, body) => {
+      expect(() => parseSettingsResponse(401, body)).toThrow(
+        TokenRejectedError,
+      );
+    },
+  );
+
+  it.each([500, 503, 400, 404, 300, 199])(
+    "lève ServerUnreachableError sur un statut %i, même avec une journée",
+    (status) => {
+      expect(() => parseSettingsResponse(status, { journee: 420 })).toThrow(
+        ServerUnreachableError,
+      );
+    },
+  );
+
+  it.each([
+    ["un corps illisible", undefined],
+    ["null", null],
+    ["un nombre", 420],
+    ["un texte", '{"journee":420}'],
+    ["un tableau", [420]],
+    ["un objet sans journée", { jours: 420 }],
+    ["une journée nulle", { journee: null }],
+    ["une journée en texte", { journee: "420" }],
+    ["une journée de 0 minute", { journee: 0 }],
+    ["une journée négative", { journee: -420 }],
+    ["une journée de 1441 minutes", { journee: 1441 }],
+    ["une journée décimale", { journee: 420.5 }],
+  ])("lève ServerUnreachableError sur un 200 qui porte %s", (_, body) => {
+    expect(() => parseSettingsResponse(200, body)).toThrow(
+      ServerUnreachableError,
+    );
+  });
+});
+
+describe("writeSettingsRequest", () => {
+  it("écrit le réglage par un PUT sur la route des réglages", () => {
+    const { url, init } = writeSettingsRequest("jeton-de-test", 420);
+    expect([init.method, url]).toEqual(["PUT", `${API_URL}/reglages`]);
+  });
+
+  it("porte le jeton en en-tête Authorization Bearer, et le type JSON du corps", () => {
+    const headers = new Headers(
+      writeSettingsRequest("jeton-de-test", 420).init.headers,
+    );
+    expect([headers.get("Authorization"), headers.get("Content-Type")]).toEqual(
+      ["Bearer jeton-de-test", "application/json"],
+    );
+  });
+
+  it("porte la journée en corps", () => {
+    const { init } = writeSettingsRequest("jeton-de-test", 420);
+    expect(JSON.parse(String(init.body))).toEqual({ journee: 420 });
+  });
+});
+
+describe("expectSuccess, la lecture de la réponse à l'écriture du réglage", () => {
+  it.each([200, 204, 299])("accepte un statut %i", (status) => {
+    expect(expectSuccess(status)).toBeUndefined();
+  });
+
+  it("lève TokenRejectedError quand le serveur refuse le jeton (401)", () => {
+    expect(() => expectSuccess(401)).toThrow(TokenRejectedError);
+  });
+
+  it.each([400, 404, 408, 429, 500, 503, 302, 199])(
+    "lève ServerUnreachableError sur un statut %i, un 400 compris",
+    (status) => {
+      expect(() => expectSuccess(status)).toThrow(ServerUnreachableError);
+    },
+  );
+});
+
 /** Suit une promesse : rend « en attente », puis `{ value }` ou `{ error }` une fois réglée. */
 function track(promise: Promise<unknown>): () => unknown {
   let state: unknown = "en attente";
@@ -210,7 +328,7 @@ function track(promise: Promise<unknown>): () => unknown {
   return () => state;
 }
 
-/** Les deux routes de l'API : l'appel, sa requête, une réponse de succès et ce qu'il en rend. */
+/** Les routes de l'API : l'appel, sa requête, une réponse de succès et ce qu'il en rend. */
 const ROUTES = [
   {
     name: "readWeek",
@@ -223,6 +341,20 @@ const ROUTES = [
     name: "writeDay",
     call: () => writeDay("jeton-de-test", DAY),
     request: dayRequest("jeton-de-test", DAY),
+    success: () => new Response(null, { status: 204 }),
+    result: undefined,
+  },
+  {
+    name: "readSettings",
+    call: () => readSettings("jeton-de-test"),
+    request: readSettingsRequest("jeton-de-test"),
+    success: () => Response.json({ journee: 420 }),
+    result: 420,
+  },
+  {
+    name: "writeSettings",
+    call: () => writeSettings("jeton-de-test", 420),
+    request: writeSettingsRequest("jeton-de-test", 420),
     success: () => new Response(null, { status: 204 }),
     result: undefined,
   },

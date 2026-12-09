@@ -1,17 +1,19 @@
 /**
- * Client de l'API, ses deux routes (ADR-0001, « Décision », point 6) : la lecture d'une semaine,
- * `GET /semaines/:lundi`, et l'écriture d'un jour, `PUT /jours/:date`.
+ * Client de l'API, ses quatre routes (ADR-0001, « Décision », points 5 et 6) : la lecture d'une
+ * semaine, `GET /semaines/:lundi`, l'écriture d'un jour, `PUT /jours/:date`, et la lecture et
+ * l'écriture de la durée de la journée de travail, `GET` et `PUT /reglages`.
  *
  * Pour chaque route, la requête et la lecture de la réponse sont des fonctions pures, testées ;
- * {@link readWeek} et {@link writeDay} ne sont que les adaptateurs minces qui les relient par
- * `fetch`, non testés, hormis le délai maximal des requêtes à l'API ({@link REQUEST_TIMEOUT_MS}),
- * testé sur la lecture d'une semaine et l'écriture d'un jour avec un `fetch` factice et des
- * minuteurs simulés (PRD #1, « Décisions de test »).
+ * {@link readWeek}, {@link writeDay}, {@link readSettings} et {@link writeSettings} ne sont que
+ * les adaptateurs minces qui les relient par `fetch`, non testés, hormis le délai maximal des
+ * requêtes à l'API ({@link REQUEST_TIMEOUT_MS}), testé sur chaque route avec un `fetch` factice et
+ * des minuteurs simulés (PRD #1, « Décisions de test »).
  */
 
 import {
   emptyDay,
   isPresenceDay,
+  isWorkdayMinutes,
   type PresenceDay,
   weekDates,
 } from "@badge-mie/week";
@@ -27,9 +29,10 @@ export class TokenRejectedError extends Error {
 
 /**
  * Le serveur n'a pas pu être joint, ou sa réponse n'est pas exploitable : réseau coupé, ou pas de
- * réponse dans le délai maximal ({@link REQUEST_TIMEOUT_MS}) ; pour la lecture d'une semaine,
- * statut HTTP autre que 2xx et 401, ou corps mal formé ; pour l'écriture d'un jour, statut hors
- * 2xx et 4xx (5xx, 1xx, 3xx). Pour l'utilisateur, c'est « Serveur injoignable ».
+ * réponse dans le délai maximal ({@link REQUEST_TIMEOUT_MS}) ; pour la lecture d'une semaine ou
+ * du réglage, statut HTTP autre que 2xx et 401, ou corps mal formé ; pour l'écriture d'un jour,
+ * statut hors 2xx et 4xx (5xx, 1xx, 3xx) ; pour l'écriture du réglage, statut autre que 2xx et
+ * 401. Pour l'utilisateur, c'est « Serveur injoignable ».
  */
 export class ServerUnreachableError extends Error {
   override name = "ServerUnreachableError";
@@ -55,8 +58,8 @@ export class DayRejectedError extends Error {
 }
 
 /**
- * Le délai maximal d'une requête à l'API, en millisecondes : la lecture d'une semaine comme
- * l'écriture d'un jour, sans réponse dans ce délai, est abandonnée et lève
+ * Le délai maximal d'une requête à l'API, en millisecondes : toute requête, la lecture d'une
+ * semaine comme l'écriture d'un jour, sans réponse dans ce délai, est abandonnée et lève
  * {@link ServerUnreachableError} (#14, décision du 2026-11-19). Sans lui, une lecture sans fin
  * laissait non pointable une semaine jamais lue, et un envoi sans fin tenait la relance de la File
  * d'envoi.
@@ -74,9 +77,37 @@ function bearer(token: string): { Authorization: string } {
   return { Authorization: `Bearer ${token}` };
 }
 
+/**
+ * Construit une requête d'écriture : un `PUT` sur `url`, le jeton en en-tête, `value` en corps
+ * JSON avec son en-tête `Content-Type`.
+ */
+function putJson(url: string, token: string, value: unknown): ApiRequest {
+  return {
+    url,
+    init: {
+      method: "PUT",
+      headers: { ...bearer(token), "Content-Type": "application/json" },
+      body: JSON.stringify(value),
+    },
+  };
+}
+
 /** Vrai pour un statut HTTP de succès, 2xx. */
 function isSuccess(status: number): boolean {
   return status >= 200 && status <= 299;
+}
+
+/**
+ * Lit le statut d'une réponse qui n'a que deux refus, le jeton et le serveur : celle à une
+ * lecture, avant son corps, et celle à l'écriture du réglage, dont le corps n'est pas lu.
+ *
+ * @param status - Le statut HTTP de la réponse.
+ * @throws {TokenRejectedError} sur un 401.
+ * @throws {ServerUnreachableError} sur tout autre statut hors 2xx, 4xx compris.
+ */
+export function expectSuccess(status: number): void {
+  if (status === 401) throw new TokenRejectedError();
+  if (!isSuccess(status)) throw new ServerUnreachableError();
 }
 
 /**
@@ -96,6 +127,21 @@ function send({ url, init }: ApiRequest): Promise<Response> {
   return fetch(url, { ...init, signal }).catch((cause: unknown) => {
     throw new ServerUnreachableError({ cause });
   });
+}
+
+/**
+ * Envoie une requête de lecture ({@link send}) et décode en JSON le corps de sa réponse.
+ *
+ * @returns Le statut HTTP de la réponse, et son corps décodé, ou `undefined` s'il n'a pas pu
+ *   l'être.
+ * @throws {ServerUnreachableError} comme {@link send}.
+ */
+async function receiveJson(
+  request: ApiRequest,
+): Promise<{ status: number; body: unknown }> {
+  const response = await send(request);
+  const body: unknown = await response.json().catch(() => undefined);
+  return { status: response.status, body };
 }
 
 /**
@@ -171,8 +217,8 @@ export function parseWeekResponse(
   body: unknown,
   monday: string,
 ): PresenceDay[] {
-  if (status === 401) throw new TokenRejectedError();
-  const week = isSuccess(status) ? parseWeek(body, monday) : null;
+  expectSuccess(status);
+  const week = parseWeek(body, monday);
   if (week === null) throw new ServerUnreachableError();
   return week;
 }
@@ -194,9 +240,8 @@ export async function readWeek(
   token: string,
   monday: string,
 ): Promise<PresenceDay[]> {
-  const response = await send(weekRequest(token, monday));
-  const body: unknown = await response.json().catch(() => undefined);
-  return parseWeekResponse(response.status, body, monday);
+  const { status, body } = await receiveJson(weekRequest(token, monday));
+  return parseWeekResponse(status, body, monday);
 }
 
 /**
@@ -210,14 +255,10 @@ export async function readWeek(
  *   `{ arrivee, depart }`, une heure non pointée écrite `null`, et son en-tête `Content-Type`.
  */
 export function dayRequest(token: string, day: PresenceDay): ApiRequest {
-  return {
-    url: `${API_URL}/jours/${day.jour}`,
-    init: {
-      method: "PUT",
-      headers: { ...bearer(token), "Content-Type": "application/json" },
-      body: JSON.stringify({ arrivee: day.arrivee, depart: day.depart }),
-    },
-  };
+  return putJson(`${API_URL}/jours/${day.jour}`, token, {
+    arrivee: day.arrivee,
+    depart: day.depart,
+  });
 }
 
 /**
@@ -254,4 +295,106 @@ export function parseDayResponse(status: number): void {
  */
 export async function writeDay(token: string, day: PresenceDay): Promise<void> {
   parseDayResponse((await send(dayRequest(token, day))).status);
+}
+
+/** La route des réglages de l'utilisateur, en lecture (`GET`) comme en écriture (`PUT`). */
+const SETTINGS_URL = `${API_URL}/reglages`;
+
+/**
+ * Construit la requête de lecture du réglage de l'utilisateur : `GET /reglages`.
+ *
+ * @param token - Le jeton d'accès, porté en en-tête `Authorization: Bearer`.
+ * @returns L'URL et les options de `fetch` ; la méthode est `GET`, celle par défaut.
+ */
+export function readSettingsRequest(token: string): ApiRequest {
+  return { url: SETTINGS_URL, init: { headers: bearer(token) } };
+}
+
+/**
+ * Lit une valeur reçue ou relue comme le réglage de l'utilisateur, `{ journee }` : le serveur
+ * l'envoie, le cache du téléphone le garde (`./settings-store`), au même format, et aucune des
+ * deux sources n'est crue sur parole. Les autres clés s'ignorent : le serveur peut porter
+ * d'autres réglages.
+ *
+ * @param value - La valeur à lire, telle que `JSON.parse` l'a rendue.
+ * @returns La durée de la journée de travail en minutes, pour un objet dont `journee` est un
+ *   entier de 1 à 1440 ({@link isWorkdayMinutes}) ; `null` pour toute autre valeur.
+ */
+export function parseSettings(value: unknown): number | null {
+  const journee =
+    typeof value === "object" && value !== null && "journee" in value
+      ? value.journee
+      : undefined;
+  return isWorkdayMinutes(journee) ? journee : null;
+}
+
+/**
+ * Lit la réponse à {@link readSettingsRequest}. C'est une frontière de confiance : le corps est
+ * vérifié avant d'être rendu.
+ *
+ * @param status - Le statut HTTP de la réponse.
+ * @param body - Le corps décodé en JSON, ou `undefined` s'il n'a pas pu l'être.
+ * @returns La durée de la journée de travail en minutes (voir {@link parseSettings}).
+ * @throws {TokenRejectedError} sur un 401, quel que soit le corps.
+ * @throws {ServerUnreachableError} sur tout autre statut hors 2xx, ou sur un corps que
+ *   {@link parseSettings} refuse.
+ */
+export function parseSettingsResponse(status: number, body: unknown): number {
+  expectSuccess(status);
+  const workday = parseSettings(body);
+  if (workday === null) throw new ServerUnreachableError();
+  return workday;
+}
+
+/**
+ * Lit sur le serveur la durée de la journée de travail de l'utilisateur.
+ *
+ * @param token - Le jeton d'accès.
+ * @returns La durée en minutes, un entier de 1 à 1440.
+ * @throws {TokenRejectedError} si le serveur refuse le jeton.
+ * @throws {ServerUnreachableError} si `fetch` échoue (réseau coupé), sans réponse dans le délai
+ *   maximal ({@link REQUEST_TIMEOUT_MS}), ou pour toute autre réponse que
+ *   {@link parseSettingsResponse} refuse.
+ */
+export async function readSettings(token: string): Promise<number> {
+  const { status, body } = await receiveJson(readSettingsRequest(token));
+  return parseSettingsResponse(status, body);
+}
+
+/**
+ * Construit la requête d'écriture du réglage de l'utilisateur : `PUT /reglages`, qui remplace la
+ * durée de sa journée de travail.
+ *
+ * @param token - Le jeton d'accès, porté en en-tête `Authorization: Bearer`.
+ * @param journee - La durée en minutes, un entier de 1 à 1440 ({@link isWorkdayMinutes}) ; le
+ *   serveur rend 400 pour toute autre valeur.
+ * @returns L'URL et les options de `fetch` : la méthode `PUT`, le corps JSON `{ journee }`, et son
+ *   en-tête `Content-Type`.
+ */
+export function writeSettingsRequest(
+  token: string,
+  journee: number,
+): ApiRequest {
+  return putJson(SETTINGS_URL, token, { journee });
+}
+
+/**
+ * Écrit sur le serveur la durée de la journée de travail de l'utilisateur.
+ *
+ * Le corps de la réponse n'est pas lu, comme pour {@link writeDay}. Seul le statut compte
+ * ({@link expectSuccess}) : l'écran du réglage n'a qu'un message de refus, « Serveur injoignable,
+ * réglage non enregistré » (issue #69, « Décisions »). Un 400 s'y range : l'app n'envoie qu'une
+ * durée qui passe {@link isWorkdayMinutes}, et un refus du serveur serait un défaut de l'app.
+ *
+ * @param token - Le jeton d'accès.
+ * @param journee - La durée en minutes, un entier de 1 à 1440, vérifiée par l'appelant.
+ * @throws {TokenRejectedError} si le serveur refuse le jeton.
+ * @throws {ServerUnreachableError} si `fetch` échoue (réseau coupé), sans réponse dans le délai
+ *   maximal ({@link REQUEST_TIMEOUT_MS}), ou sur tout autre statut hors 2xx.
+ */
+export async function writeSettings(
+  token: string,
+  journee: number,
+): Promise<void> {
+  expectSuccess((await send(writeSettingsRequest(token, journee))).status);
 }

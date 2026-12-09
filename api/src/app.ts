@@ -10,7 +10,7 @@ import {
   isIsoDate,
   isMonday,
   isTimeOrNull,
-  isWorkday,
+  isWorkdayMinutes,
   type PresenceDay,
   weekDates,
 } from "@badge-mie/week";
@@ -50,8 +50,8 @@ export interface PresenceRepository {
   /**
    * Remplace la durée de la journée de travail de l'utilisateur.
    *
-   * Précondition : `minutes` est un entier de 1 à 1440 ({@link isWorkday}), contrôle fait par
-   * `PUT /reglages` (voir {@link createApp}).
+   * Précondition : `minutes` est un entier de 1 à 1440 ({@link isWorkdayMinutes}), contrôle fait
+   * par `PUT /reglages` (voir {@link createApp}).
    */
   writeWorkday(user: number, minutes: number): Promise<void>;
 }
@@ -161,17 +161,17 @@ function parseHours(
  *
  * @param text - Le corps brut de la requête.
  * @returns La valeur de `journee`, ou `undefined` si le texte n'est pas un objet JSON, ou si
- *   `journee` n'est pas un entier de 1 à 1440 ({@link isWorkday}).
+ *   `journee` n'est pas un entier de 1 à 1440 ({@link isWorkdayMinutes}).
  */
 function parseWorkday(text: string): number | undefined {
   const journee = parseObject(text)?.journee;
-  return isWorkday(journee) ? journee : undefined;
+  return isWorkdayMinutes(journee) ? journee : undefined;
 }
 
 /**
  * Crée l'application et ses quatre routes. La garde du jeton passe avant tout le reste, route
  * inconnue comprise, et chaque route ne lit et n'écrit que les journées ou la journée de travail
- * de l'utilisateur du jeton (ADR-0001, « Décision », points 3 et 6).
+ * de l'utilisateur du jeton (ADR-0001, « Décision », points 3, 5 et 6).
  *
  * `GET /semaines/:lundi` rend 400 si `:lundi` n'est pas un lundi `AAAA-MM-JJ` réel, et sinon les
  * 7 journées `{ jour, arrivee, depart }` de la semaine de l'utilisateur, du lundi au dimanche.
@@ -192,8 +192,8 @@ function parseWorkday(text: string): number | undefined {
  *
  * `PUT /reglages` remplace cette durée par la clé `journee` de son corps JSON, et rend 204 sans
  * corps. Il rend 400 sans rien écrire si le corps n'est pas un objet JSON, ou si `journee` n'est
- * pas un entier de 1 à 1440, la borne du `check` de la colonne `journee` ({@link isWorkday}) ;
- * les autres clés s'ignorent.
+ * pas un entier de 1 à 1440, la borne du `check` de la colonne `journee`
+ * ({@link isWorkdayMinutes}) ; les autres clés s'ignorent.
  *
  * @param options.repository - Le dépôt des utilisateurs, de leurs présences et de leur journée
  *   de travail.

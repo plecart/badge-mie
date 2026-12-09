@@ -1,9 +1,9 @@
 /**
- * L'espace local d'un jeton (issue #68) : la File d'envoi (`./send-queue`) et l'état local des
- * semaines (`./week-store`) d'un jeton sont rangés sous un préfixe tiré de l'empreinte de ce
- * jeton, jamais du jeton en clair. Un autre jeton ouvre un autre espace, vide au départ ; un jeton
- * tourné laisse le sien intact, pointages en attente compris, qui ne partent plus (issue #68,
- * « Décisions », option A).
+ * L'espace local d'un jeton (issue #68) : la File d'envoi (`./send-queue`), l'état local des
+ * semaines (`./week-store`) et le cache du réglage (`./settings-store`, issue #69) d'un jeton
+ * sont rangés sous un préfixe tiré de l'empreinte de ce jeton, jamais du jeton en clair. Un autre
+ * jeton ouvre un autre espace, vide au départ ; un jeton tourné laisse le sien intact, pointages
+ * en attente compris, qui ne partent plus (issue #68, « Décisions », option A).
  *
  * L'empreinte est injectée : SHA-256 en hexadécimal, par `expo-crypto` dans l'application
  * (`./token-space`, seul à ouvrir les espaces de l'app et du widget), par Node dans les tests. Les

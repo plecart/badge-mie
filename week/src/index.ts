@@ -564,7 +564,7 @@ export function departureFollowsArrival(
 export const DEFAULT_WORKDAY_MINUTES = 510;
 
 /** Les minutes d'une journée de 24 h : la plus longue journée de travail qui se règle. */
-const DAY_MINUTES = 24 * HOUR_MINUTES;
+const MAX_WORKDAY_MINUTES = 24 * HOUR_MINUTES;
 
 /** Les journées de travail d'une semaine, du lundi au vendredi. */
 const WEEK_WORKDAYS = 5;
@@ -579,12 +579,12 @@ const WEEK_WORKDAYS = 5;
  * @returns `true` pour un entier de 1 à 1440, bornes comprises ; `false` pour toute autre valeur,
  *   un nombre décimal, `NaN`, un texte numérique, `null` ou `undefined` compris.
  */
-export function isWorkday(value: unknown): value is number {
+export function isWorkdayMinutes(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isInteger(value) &&
     value > 0 &&
-    value <= DAY_MINUTES
+    value <= MAX_WORKDAY_MINUTES
   );
 }
 
@@ -593,7 +593,7 @@ export function isWorkday(value: unknown): value is number {
  * (ADR-0001, « Décision », point 5).
  *
  * @param workday - La durée d'une journée de travail en minutes, telle que l'admet
- *   {@link isWorkday} ; non vérifiée ici.
+ *   {@link isWorkdayMinutes} ; non vérifiée ici.
  * @returns L'objectif en minutes.
  */
 export function weekTarget(workday: number): number {
@@ -637,7 +637,7 @@ function punchedMinutes(day: PresenceDay, now?: string): number | null {
  *
  * @param day - La journée de présence.
  * @param workday - La durée d'une journée de travail en minutes, telle que l'admet
- *   {@link isWorkday} ; non vérifiée ici.
+ *   {@link isWorkdayMinutes} ; non vérifiée ici.
  * @param now - L'heure courante `HH:MM`, à ne passer que pour aujourd'hui : un jour arrivé et sans
  *   départ compte alors sa durée en direct, de l'arrivée à `now`, et rien tant que `now` précède
  *   l'arrivée.
@@ -671,7 +671,7 @@ export function dayMinutes(
  *
  * @param day - La journée de présence.
  * @param workday - La durée d'une journée de travail en minutes, telle que l'admet
- *   {@link isWorkday} ; non vérifiée ici.
+ *   {@link isWorkdayMinutes} ; non vérifiée ici.
  * @param now - L'heure courante `HH:MM`, à ne passer que pour aujourd'hui.
  * @throws {RangeError} sur `now` ou une heure lue mal formés, comme {@link dayMinutes}.
  */
