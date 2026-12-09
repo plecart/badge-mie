@@ -19,6 +19,7 @@
 import {
   addWeeks,
   dayMinutes,
+  DEFAULT_WORKDAY_MINUTES,
   mondayOf,
   type PresenceDay,
   weekDays,
@@ -301,7 +302,12 @@ function WeekPage({
   // Ce que compte chaque jour, un férié en semaine non pointé compris, aujourd'hui en direct
   // (`dayMinutes`).
   const total =
-    days && weekTotal(days.map((day) => dayMinutes(day, nowOn(day.jour))));
+    days &&
+    weekTotal(
+      days.map((day) =>
+        dayMinutes(day, DEFAULT_WORKDAY_MINUTES, nowOn(day.jour)),
+      ),
+    );
   const shownTotal = totalText(total);
   // Le style du total, que prennent aussi le gabarit de sa case et son squelette.
   const totalStyle = [styles.metaText, styles.totalValue];

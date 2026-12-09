@@ -4,6 +4,7 @@ import {
   dayDuration,
   dayMinutes,
   dayLabel,
+  DEFAULT_WORKDAY_MINUTES,
   departureFollowsArrival,
   emptyDay,
   formatDuration,
@@ -16,16 +17,19 @@ import {
   isoWeekYear,
   isTime,
   isTimeOrNull,
+  isWorkday,
   mondayOf,
   type PresenceDay,
   reachesWorkday,
   weekDates,
   weekDays,
   weekRangeLabel,
-  WEEK_TARGET_MINUTES,
+  weekTarget,
   weekTotal,
-  WORKDAY_MINUTES,
 } from "@badge-mie/week";
+
+/** Une journée de travail de 8 h 30, en minutes : celle des cas qui ne font pas varier la journée. */
+const WORKDAY = 510;
 
 // Garde du fuseau épinglé par `vitest.config.ts` : sans lui, une méthode de date locale prise
 // pour sa jumelle UTC passerait inaperçue dans ce module.
@@ -413,32 +417,54 @@ describe("departureFollowsArrival", () => {
   });
 });
 
-describe("WORKDAY_MINUTES", () => {
+describe("DEFAULT_WORKDAY_MINUTES", () => {
   it("vaut une journée de 8 h 30", () => {
-    expect(formatDuration(WORKDAY_MINUTES)).toBe("8 h 30");
+    expect(formatDuration(DEFAULT_WORKDAY_MINUTES)).toBe("8 h 30");
   });
 });
 
-describe("WEEK_TARGET_MINUTES", () => {
-  it("vaut l'objectif de la semaine, 42 h 30", () => {
-    expect([WEEK_TARGET_MINUTES, formatDuration(WEEK_TARGET_MINUTES)]).toEqual([
-      2550,
-      "42 h 30",
-    ]);
+describe("isWorkday", () => {
+  it.each([1, 510, 1440])(
+    "accepte %i, une journée entière de 1 à 1440 minutes",
+    (value) => {
+      expect(isWorkday(value)).toBe(true);
+    },
+  );
+
+  // Chaque cas dans son tableau : `it.each` étale un tableau nu en arguments.
+  it.each([[0], [1441], [7.5], ["420"], [null], [undefined], [NaN]])(
+    "refuse %o, qui n'est pas un entier de minutes de 1 à 1440",
+    (value) => {
+      expect(isWorkday(value)).toBe(false);
+    },
+  );
+});
+
+describe("weekTarget", () => {
+  it("vaut à la journée par défaut l'objectif de 42 h 30", () => {
+    const target = weekTarget(DEFAULT_WORKDAY_MINUTES);
+    expect([target, formatDuration(target)]).toEqual([2550, "42 h 30"]);
   });
 
-  it("vaut cinq journées de travail", () => {
-    expect(WEEK_TARGET_MINUTES).toBe(5 * WORKDAY_MINUTES);
-  });
+  it.each([
+    [420, "35 h 00"],
+    [444, "37 h 00"],
+  ])(
+    "vaut cinq journées : à une journée de %i minutes, « %s »",
+    (workday, text) => {
+      expect(formatDuration(weekTarget(workday))).toBe(text);
+    },
+  );
 });
 
 /**
- * Le total de la semaine du lundi `monday`, chaque jour compté par `dayMinutes` : les journées de
- * `days`, et des journées vides pour les autres jours ; le jour `clock.date` à l'heure courante
- * `clock.time`.
+ * Le total de la semaine du lundi `monday` à la journée `workday`, chaque jour compté par
+ * `dayMinutes` : les journées de `days`, et des journées vides pour les autres jours ; le jour
+ * `clock.date` à l'heure courante `clock.time`.
  */
 function totalOfWeek(
   monday: string,
+  workday: number,
   days: PresenceDay[] = [],
   clock?: { date: string; time: string },
 ): number {
@@ -447,6 +473,7 @@ function totalOfWeek(
     weekDates(monday).map((jour) =>
       dayMinutes(
         byDate.get(jour) ?? emptyDay(jour),
+        workday,
         jour === clock?.date ? clock.time : undefined,
       ),
     ),
@@ -467,45 +494,67 @@ describe("dayMinutes", () => {
     ["à un jour ouvré sans pointage", emptyDay("2026-11-10")],
     ["à un samedi sans pointage", emptyDay("2026-11-14")],
   ])("ne compte rien %s", (_, day) => {
-    expect(dayMinutes(day)).toBeNull();
+    expect(dayMinutes(day, WORKDAY)).toBeNull();
   });
 
   it("compte les heures pointées d'un samedi", () => {
     expect(
-      dayMinutes({ jour: "2026-11-14", arrivee: "09:00", depart: "11:30" }),
+      dayMinutes(
+        { jour: "2026-11-14", arrivee: "09:00", depart: "11:30" },
+        WORKDAY,
+      ),
     ).toBe(150);
   });
 
-  // Le total avant les journées : `%i` prendrait sinon le tableau des journées.
+  // La journée et le total avant les journées : `%i` prendrait sinon le tableau des journées.
   it.each([
-    ["2026-11-09", "sans pointage", WORKDAY_MINUTES, []],
+    ["2026-11-09", "sans pointage", 510, 510, []],
+    ["2026-11-09", "sans pointage", 420, 420, []],
     [
       "2026-11-09",
       "au férié pointé de 09:00 à 12:00",
+      510,
       180,
       [{ jour: "2026-11-11", arrivee: "09:00", depart: "12:00" }],
     ],
     [
       "2026-11-09",
       "au férié pointé à l'arrivée seule",
+      510,
       0,
       [{ jour: "2026-11-11", arrivee: "09:00", depart: null }],
     ],
-    ["2026-10-26", "sans pointage, au férié un dimanche", 0, []],
+    ["2026-10-26", "sans pointage, au férié un dimanche", 510, 0, []],
     [
       "2026-11-09",
       "au férié pointé de 09:00 à 17:30, compté une fois",
-      WORKDAY_MINUTES,
+      420,
+      510,
       [{ jour: "2026-11-11", arrivee: "09:00", depart: "17:30" }],
     ],
     [
       "2026-11-23",
       "au samedi pointé de 09:00 à 17:30",
-      WORKDAY_MINUTES,
+      420,
+      510,
       [{ jour: "2026-11-28", arrivee: "09:00", depart: "17:30" }],
     ],
-  ])("totalise la semaine du %s %s : %i minutes", (monday, _, total, days) => {
-    expect(totalOfWeek(monday, days)).toBe(total);
+  ])(
+    "totalise la semaine du %s %s, à une journée de %i minutes : %i minutes",
+    (monday, _, workday, total, days) => {
+      expect(totalOfWeek(monday, workday, days)).toBe(total);
+    },
+  );
+
+  it("totalise à une journée de 7 h 00 la semaine du lundi de Pâques 2026-04-06 non pointé et de quatre jours de 7 h 00 : « 35 h 00 / 35 h 00 »", () => {
+    const days = ["2026-04-07", "2026-04-08", "2026-04-09", "2026-04-10"].map(
+      (jour) => ({ jour, arrivee: "08:00", depart: "15:00" }),
+    );
+    const total = totalOfWeek("2026-04-06", 420, days);
+    expect([formatDuration(total), formatDuration(weekTarget(420))]).toEqual([
+      "35 h 00",
+      "35 h 00",
+    ]);
   });
 
   it.each([
@@ -520,7 +569,7 @@ describe("dayMinutes", () => {
       "heure invalide : « 8:00 », attendu HH:MM",
     ],
   ])("lève une RangeError qui nomme %s", (_, day, message) => {
-    expect(() => dayMinutes(day)).toThrow(new RangeError(message));
+    expect(() => dayMinutes(day, WORKDAY)).toThrow(new RangeError(message));
   });
 });
 
@@ -554,7 +603,7 @@ describe("total de la semaine en direct", () => {
   ])(
     "totalise la semaine du 2026-11-23, le mardi %s, en « %s »",
     (_, text, tuesday, time) => {
-      const total = totalOfWeek("2026-11-23", [MONDAY_FULL, tuesday], {
+      const total = totalOfWeek("2026-11-23", WORKDAY, [MONDAY_FULL, tuesday], {
         date: "2026-11-24",
         time,
       });
@@ -593,7 +642,7 @@ describe("reachesWorkday", () => {
       undefined,
     ],
   ])("atteint la journée de travail pour %s", (_, day, now) => {
-    expect(reachesWorkday(day, now)).toBe(true);
+    expect(reachesWorkday(day, WORKDAY, now)).toBe(true);
   });
 
   it.each([
@@ -614,25 +663,35 @@ describe("reachesWorkday", () => {
       undefined,
     ],
   ])("n'atteint pas la journée de travail pour %s", (_, day, now) => {
-    expect(reachesWorkday(day, now)).toBe(false);
+    expect(reachesWorkday(day, WORKDAY, now)).toBe(false);
   });
 
   it.each([
-    [WORKDAY_MINUTES - 1, false],
-    [WORKDAY_MINUTES, true],
+    [510, 509, false],
+    [510, 510, true],
+    [420, 419, false],
+    [420, 420, true],
   ])(
-    "lit son seuil dans WORKDAY_MINUTES : à %i minutes, pointées ou en direct, %s",
-    (minutes, reached) => {
+    "lit son seuil dans la journée passée : à une journée de %i minutes, à %i minutes, pointées ou en direct, %s",
+    (workday, minutes, reached) => {
       const end = eightPlus(minutes);
       expect([
-        reachesWorkday({ ...OPEN_AT_EIGHT, depart: end }),
-        reachesWorkday(OPEN_AT_EIGHT, end),
+        reachesWorkday({ ...OPEN_AT_EIGHT, depart: end }, workday),
+        reachesWorkday(OPEN_AT_EIGHT, workday, end),
       ]).toEqual([reached, reached]);
     },
   );
 
+  it("un jour de 7 h 00 pointées atteint la journée de 7 h 00, pas celle de 8 h 30", () => {
+    const day = { ...MONDAY_FULL, depart: "15:00" };
+    expect([reachesWorkday(day, 420), reachesWorkday(day, 510)]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it("lève une RangeError qui nomme une heure courante mal formée", () => {
-    expect(() => reachesWorkday(MONDAY_FULL, "8:00")).toThrow(
+    expect(() => reachesWorkday(MONDAY_FULL, WORKDAY, "8:00")).toThrow(
       new RangeError("heure invalide : « 8:00 », attendu HH:MM"),
     );
   });
@@ -681,7 +740,7 @@ describe("dayMinutes en direct, à l'heure courante", () => {
   ])(
     "compte d'une arrivée à 08:15 sans départ, à %s, %i minutes",
     (now, minutes) => {
-      expect(dayMinutes(TUESDAY_OPEN, now)).toBe(minutes);
+      expect(dayMinutes(TUESDAY_OPEN, WORKDAY, now)).toBe(minutes);
     },
   );
 
@@ -689,13 +748,14 @@ describe("dayMinutes en direct, à l'heure courante", () => {
     ["08:40", null],
     ["09:00", 0],
   ])("compte d'une arrivée à venir à 09:00, à %s, %j", (now, minutes) => {
-    expect(dayMinutes(ARRIVAL_AT_NINE, now)).toBe(minutes);
+    expect(dayMinutes(ARRIVAL_AT_NINE, WORKDAY, now)).toBe(minutes);
   });
 
   it("compte d'un jour complet ses heures pointées, pas l'heure courante", () => {
     expect(
       dayMinutes(
         { ...TUESDAY_OPEN, arrivee: "08:12", depart: "15:54" },
+        WORKDAY,
         "11:27",
       ),
     ).toBe(462);
@@ -708,11 +768,11 @@ describe("dayMinutes en direct, à l'heure courante", () => {
     ],
     ["un jour sans aucune heure", emptyDay("2026-11-24")],
   ])("ne compte rien pour %s", (_, day) => {
-    expect(dayMinutes(day, "18:00")).toBeNull();
+    expect(dayMinutes(day, WORKDAY, "18:00")).toBeNull();
   });
 
-  it("compte à un férié en semaine sans pointage son crédit, inchangé", () => {
-    expect(dayMinutes(emptyDay("2026-11-11"), "10:00")).toBe(WORKDAY_MINUTES);
+  it("compte à un férié en semaine sans pointage son crédit, la journée passée, inchangé", () => {
+    expect(dayMinutes(emptyDay("2026-11-11"), 420, "10:00")).toBe(420);
   });
 
   it.each([
@@ -722,7 +782,7 @@ describe("dayMinutes en direct, à l'heure courante", () => {
   ])(
     "lève une RangeError qui nomme une heure courante mal formée, pour %s",
     (_, day) => {
-      expect(() => dayMinutes(day, "8:00")).toThrow(
+      expect(() => dayMinutes(day, WORKDAY, "8:00")).toThrow(
         new RangeError("heure invalide : « 8:00 », attendu HH:MM"),
       );
     },
@@ -730,7 +790,7 @@ describe("dayMinutes en direct, à l'heure courante", () => {
 
   it("lève une RangeError qui nomme l'arrivée mal formée d'un jour sans départ", () => {
     expect(() =>
-      dayMinutes({ ...TUESDAY_OPEN, arrivee: "8:15" }, "09:00"),
+      dayMinutes({ ...TUESDAY_OPEN, arrivee: "8:15" }, WORKDAY, "09:00"),
     ).toThrow(new RangeError("heure invalide : « 8:15 », attendu HH:MM"));
   });
 });

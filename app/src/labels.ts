@@ -14,12 +14,13 @@
 import {
   dayLabel,
   dayMinutes,
+  DEFAULT_WORKDAY_MINUTES,
   formatDuration,
   isoWeek,
   isoWeekYear,
   type PresenceDay,
-  WEEK_TARGET_MINUTES,
   weekRangeLabel,
+  weekTarget,
 } from "@badge-mie/week";
 import type { PunchAction, Refusal, TimeField } from "./punch";
 
@@ -169,7 +170,7 @@ export function editMessage(field: TimeField, time: string | null): string {
  *   formés, comme {@link dayMinutes}.
  */
 export function durationText(day: PresenceDay, now?: string): string {
-  const minutes = dayMinutes(day, now);
+  const minutes = dayMinutes(day, DEFAULT_WORKDAY_MINUTES, now);
   if (minutes !== null) return formatDuration(minutes);
   if (day.arrivee === null && day.depart === null) return "";
   return now !== undefined && day.depart === null ? "en cours" : MISSING;
@@ -258,7 +259,7 @@ export function totalText(minutes: number | null): string {
  * Ce qui suit le total de la semaine : son objectif, « / 42 h 30 » (ADR-0001, « Décision »,
  * point 5), affiché sur toute semaine, passée comprise.
  */
-export const WEEK_TARGET_TEXT = `/ ${formatDuration(WEEK_TARGET_MINUTES)}`;
+export const WEEK_TARGET_TEXT = `/ ${formatDuration(weekTarget(DEFAULT_WORKDAY_MINUTES))}`;
 
 /**
  * Rend ce que TalkBack lit de toute la ligne du total, un seul élément fait de trois textes — le

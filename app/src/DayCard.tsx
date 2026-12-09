@@ -11,12 +11,12 @@
  */
 
 import {
+  DEFAULT_WORKDAY_MINUTES,
   formatDuration,
   isLive,
   type PresenceDay,
   reachesWorkday,
   type WeekDay,
-  WORKDAY_MINUTES,
 } from "@badge-mie/week";
 import { useEffect } from "react";
 import {
@@ -58,10 +58,10 @@ const FUTURE_OPACITY = 0.45;
 
 /**
  * Les gabarits des squelettes : une heure, de chiffres tabulaires, a toujours la largeur de
- * « 00:00 » ; une durée type, celle d'une journée de travail, « 8 h 30 ».
+ * « 00:00 » ; une durée type, celle de la journée de travail par défaut, « 8 h 30 ».
  */
 const TIME_TEMPLATE = "00:00";
-const DURATION_TEMPLATE = formatDuration(WORKDAY_MINUTES);
+const DURATION_TEMPLATE = formatDuration(DEFAULT_WORKDAY_MINUTES);
 
 /**
  * Le sautillement de la durée en direct (issue #33, décision « Animation ») : le chiffre monte de
@@ -113,7 +113,9 @@ export function DayCard({
     styles.duration,
     {
       color:
-        presence && reachesWorkday(presence, now) ? palette.accent : palette.fg,
+        presence && reachesWorkday(presence, DEFAULT_WORKDAY_MINUTES, now)
+          ? palette.accent
+          : palette.fg,
     },
   ];
   const shownDuration = presence ? durationText(presence, now) : "";
