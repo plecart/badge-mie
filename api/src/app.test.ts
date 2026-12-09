@@ -24,9 +24,12 @@ function fingerprintOf(token: string): string {
 
 /**
  * Une application sur un dépôt factice en mémoire. Il connaît deux utilisateurs par l'empreinte
- * de leur jeton, A ({@link TOKEN_A}) et B ({@link TOKEN_B}), et range une ligne par utilisateur et
- * par date ; `days` remplit celles de A. Il rend toutes les lignes de l'utilisateur quelle que soit
- * la plage demandée, et note chaque empreinte cherchée, chaque plage lue et chaque journée écrite.
+ * de leur jeton, A ({@link TOKEN_A}) et B ({@link TOKEN_B}), range une ligne par utilisateur et
+ * par date — `days` remplit celles de A — et une journée de travail par utilisateur, 510 minutes
+ * tant qu'il n'en a pas écrit, comme le défaut de la colonne `journee`. Il rend toutes les lignes
+ * de l'utilisateur quelle que soit la plage demandée, et note chaque empreinte cherchée, chaque
+ * plage lue, chaque journée écrite, chaque utilisateur dont la journée de travail est lue et
+ * chaque journée de travail écrite.
  */
 function appWith(days: PresenceDay[] = []) {
   const users = new Map([
@@ -37,9 +40,12 @@ function appWith(days: PresenceDay[] = []) {
     [1, new Map(days.map((day) => [day.jour, day]))],
     [2, new Map<string, PresenceDay>()],
   ]);
+  const workdays = new Map<number, number>();
   const lookups: string[] = [];
   const reads: [string, string][] = [];
   const writes: PresenceDay[] = [];
+  const workdayReads: number[] = [];
+  const workdayWrites: number[] = [];
   const app = createApp({
     repository: {
       findUser: async (fingerprint) => {
@@ -54,22 +60,30 @@ function appWith(days: PresenceDay[] = []) {
         writes.push(day);
         rows.get(user)!.set(day.jour, day);
       },
+      readWorkday: async (user) => {
+        workdayReads.push(user);
+        return workdays.get(user) ?? 510;
+      },
+      writeWorkday: async (user, minutes) => {
+        workdayWrites.push(minutes);
+        workdays.set(user, minutes);
+      },
     },
   });
-  return { app, lookups, reads, writes };
+  return { app, lookups, reads, writes, workdayReads, workdayWrites };
 }
 
 /**
- * Envoie `body` en `PUT /jours/:date`, avec le jeton de A par défaut : un texte tel quel, toute
+ * Envoie `body` en `PUT` sur `path`, avec le jeton de A par défaut : un texte tel quel, toute
  * autre valeur encodée en JSON.
  */
 function put(
   app: App,
-  date: string,
+  path: string,
   body: unknown,
   headers: Record<string, string> = AUTHORIZED,
 ) {
-  return app.request(`/jours/${date}`, {
+  return app.request(path, {
     method: "PUT",
     headers,
     body: typeof body === "string" ? body : JSON.stringify(body),
@@ -83,6 +97,15 @@ async function weekOf(
   headers: Record<string, string> = AUTHORIZED,
 ): Promise<PresenceDay[]> {
   const response = await app.request(`/semaines/${monday}`, { headers });
+  return response.json();
+}
+
+/** Lit les réglages de l'utilisateur par `GET /reglages`, en A par défaut. */
+async function settingsOf(
+  app: App,
+  headers: Record<string, string> = AUTHORIZED,
+): Promise<{ journee: number }> {
+  const response = await app.request("/reglages", { headers });
   return response.json();
 }
 
@@ -103,15 +126,26 @@ describe("garde du jeton", () => {
         "/jours/2026-12-01",
         { method: "PUT", body: JSON.stringify(FULL_DAY) },
       ],
+      ["GET /reglages", "/reglages", {}],
+      [
+        "PUT /reglages",
+        "/reglages",
+        { method: "PUT", body: JSON.stringify({ journee: 420 }) },
+      ],
       ["une route inconnue", "/inconnue", {}],
     ])(
-      "rend 401 sur %s, sans lire ni écrire les présences",
+      "rend 401 sur %s, sans lire ni écrire les présences ni la journée de travail",
       async (_, path, init) => {
-        const { app, reads, writes } = appWith();
+        const { app, reads, writes, workdayReads, workdayWrites } = appWith();
         const response = await app.request(path, { ...init, headers });
         expect(response.status).toBe(401);
         expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
-        expect({ reads, writes }).toEqual({ reads: [], writes: [] });
+        expect({ reads, writes, workdayReads, workdayWrites }).toEqual({
+          reads: [],
+          writes: [],
+          workdayReads: [],
+          workdayWrites: [],
+        });
       },
     );
   });
@@ -171,7 +205,7 @@ describe("séparation des utilisateurs", () => {
     async (_, __, writer, reader) => {
       const { app } = appWith();
       expect(
-        (await put(app, "2026-12-01", HOURS_A, bearer(writer))).status,
+        (await put(app, "/jours/2026-12-01", HOURS_A, bearer(writer))).status,
       ).toBe(204);
       expect(await tuesdayOf(app, reader)).toEqual({
         jour: "2026-12-01",
@@ -187,9 +221,9 @@ describe("séparation des utilisateurs", () => {
 
   it("un PUT de B sur le jour déjà écrit par A ne change pas ce que lit A", async () => {
     const { app } = appWith();
-    await put(app, "2026-12-01", HOURS_A, bearer(TOKEN_A));
+    await put(app, "/jours/2026-12-01", HOURS_A, bearer(TOKEN_A));
     expect(
-      (await put(app, "2026-12-01", HOURS_B, bearer(TOKEN_B))).status,
+      (await put(app, "/jours/2026-12-01", HOURS_B, bearer(TOKEN_B))).status,
     ).toBe(204);
     expect(await tuesdayOf(app, TOKEN_A)).toEqual({
       jour: "2026-12-01",
@@ -200,6 +234,21 @@ describe("séparation des utilisateurs", () => {
       ...HOURS_B,
     });
   });
+
+  it.each([
+    ["A", "B", TOKEN_A, TOKEN_B],
+    ["B", "A", TOKEN_B, TOKEN_A],
+  ])(
+    "un PUT /reglages de %s à 420 minutes laisse GET /reglages rendre 510 à %s",
+    async (_, __, writer, reader) => {
+      const { app } = appWith();
+      expect(
+        (await put(app, "/reglages", { journee: 420 }, bearer(writer))).status,
+      ).toBe(204);
+      expect(await settingsOf(app, bearer(reader))).toEqual({ journee: 510 });
+      expect(await settingsOf(app, bearer(writer))).toEqual({ journee: 420 });
+    },
+  );
 });
 
 describe("GET /semaines/:lundi", () => {
@@ -248,7 +297,7 @@ describe("PUT /jours/:date", () => {
     ["au départ seul", { arrivee: null, depart: "17:00" }],
   ])("crée une journée %s, que la semaine rend ensuite", async (_, hours) => {
     const { app } = appWith();
-    const response = await put(app, "2026-11-18", hours);
+    const response = await put(app, "/jours/2026-11-18", hours);
     expect(response.status).toBe(204);
     expect(await weekOf(app, "2026-11-16")).toContainEqual({
       jour: "2026-11-18",
@@ -258,22 +307,25 @@ describe("PUT /jours/:date", () => {
 
   it("ignore les clés en plus des deux heures", async () => {
     const { app, writes } = appWith();
-    const response = await put(app, "2026-11-18", { ...FULL_DAY, note: "x" });
+    const response = await put(app, "/jours/2026-11-18", {
+      ...FULL_DAY,
+      note: "x",
+    });
     expect(response.status).toBe(204);
     expect(writes).toEqual([{ jour: "2026-11-18", ...FULL_DAY }]);
   });
 
   it("rend le même état quand le même PUT est rejoué", async () => {
     const { app } = appWith();
-    expect((await put(app, "2026-11-18", FULL_DAY)).status).toBe(204);
+    expect((await put(app, "/jours/2026-11-18", FULL_DAY)).status).toBe(204);
     const once = await weekOf(app, "2026-11-16");
-    expect((await put(app, "2026-11-18", FULL_DAY)).status).toBe(204);
+    expect((await put(app, "/jours/2026-11-18", FULL_DAY)).status).toBe(204);
     expect(await weekOf(app, "2026-11-16")).toEqual(once);
   });
 
   it("vide un jour rempli quand les deux heures sont null", async () => {
     const { app } = appWith([{ jour: "2026-11-18", ...FULL_DAY }]);
-    const response = await put(app, "2026-11-18", {
+    const response = await put(app, "/jours/2026-11-18", {
       arrivee: null,
       depart: null,
     });
@@ -316,13 +368,17 @@ describe("PUT /jours/:date", () => {
     ],
   ])("rend 400 pour %s, sans rien écrire", async (_, date, body) => {
     const { app, writes } = appWith();
-    const response = await put(app, date, body);
+    const response = await put(app, `/jours/${date}`, body);
     expect(response.status).toBe(400);
     expect(writes).toEqual([]);
   });
 
   it("contrôle la date avant de lire le corps", async () => {
-    const response = await put(appWith().app, "2026-02-30", "pas du json");
+    const response = await put(
+      appWith().app,
+      "/jours/2026-02-30",
+      "pas du json",
+    );
     expect(await response.text()).toBe(
       "date invalide : attendu une date AAAA-MM-JJ",
     );
@@ -341,9 +397,58 @@ describe("PUT /jours/:date", () => {
     async (jour) => {
       const { app, writes } = appWith();
       const hours = { arrivee: "09:00", depart: null };
-      const response = await put(app, jour, hours);
+      const response = await put(app, `/jours/${jour}`, hours);
       expect(response.status).toBe(204);
       expect(writes).toEqual([{ jour, ...hours }]);
     },
   );
+});
+
+describe("GET /reglages", () => {
+  it("rend 200 et la journée de travail de l'utilisateur du jeton, en minutes", async () => {
+    const { app, workdayReads } = appWith();
+    const response = await app.request("/reglages", {
+      headers: bearer(TOKEN_B),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ journee: 510 });
+    expect(workdayReads).toEqual([2]);
+  });
+});
+
+describe("PUT /reglages", () => {
+  it.each([
+    ["une journée d'une minute", { journee: 1 }, 1],
+    ["une journée de 24 h", { journee: 1440 }, 1440],
+    [
+      "une journée de 7 h 00, sans ses clés en plus",
+      { journee: 420, note: "x" },
+      420,
+    ],
+  ])(
+    "remplace la journée par %s et rend 204 sans corps",
+    async (_, body, journee) => {
+      const { app, workdayWrites } = appWith();
+      const response = await put(app, "/reglages", body);
+      expect([response.status, await response.text()]).toEqual([204, ""]);
+      expect(workdayWrites).toEqual([journee]);
+    },
+  );
+
+  it.each([
+    ["une journée de 0 minute", { journee: 0 }],
+    ["une journée de 1441 minutes", { journee: 1441 }],
+    ["une journée décimale", { journee: 7.5 }],
+    ["une journée en texte", { journee: "420" }],
+    ["une journée null", { journee: null }],
+    ["un corps sans clé journee", {}],
+    ["un corps null", null],
+    ["un corps qui n'est qu'un nombre", 420],
+    ["un corps non JSON", "journee=420"],
+  ])("rend 400 pour %s, sans rien écrire", async (_, body) => {
+    const { app, workdayWrites } = appWith();
+    const response = await put(app, "/reglages", body);
+    expect(response.status).toBe(400);
+    expect(workdayWrites).toEqual([]);
+  });
 });

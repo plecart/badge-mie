@@ -94,4 +94,28 @@ describe("requêtes du dépôt, par utilisateur", () => {
       [7, "2026-12-01", "08:00", null],
     );
   });
+
+  it("lit la journée de travail de l'utilisateur, son smallint en nombre", async () => {
+    // `pg` rend un `smallint` en nombre (`parseInteger` de l'OID 21, `pg-types` 2.2.0, lu le
+    // 2026-12-09).
+    const { repository, query } = repositoryWith([{ journee: 420 }]);
+    expect(await repository.readWorkday(7)).toBe(420);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /select journee\s+from utilisateur\s+where id = \$1/,
+      ),
+      [7],
+    );
+  });
+
+  it("écrit la journée de travail sur la seule ligne de l'utilisateur", async () => {
+    const { repository, query } = repositoryWith([]);
+    await repository.writeWorkday(7, 420);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /update utilisateur\s+set journee = \$2\s+where id = \$1/,
+      ),
+      [7, 420],
+    );
+  });
 });

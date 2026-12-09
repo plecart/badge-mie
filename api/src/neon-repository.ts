@@ -1,6 +1,6 @@
 /**
  * Le dépôt réel : les tables `utilisateur` et `presence` de la base Neon, lues et écrites par
- * `pg`.
+ * `pg` — l'utilisateur et sa journée de travail, ses présences.
  *
  * La réécriture de l'URL de connexion, sa remise au pool et la forme des requêtes (paramètres,
  * filtre par utilisateur) ont des tests unitaires, `pg` simulé ; leur exécution, frontière tierce
@@ -58,6 +58,28 @@ const WRITE_DAY = `
         modifie_le = now()`;
 
 /**
+ * La journée de travail d'un utilisateur, en minutes : la colonne `journee`, un `smallint` que
+ * `pg` rend en nombre (`parseInteger` enregistré pour l'OID 21, `int2`, `lib/textParsers.js` de
+ * `pg-types` 2.2.0, lu le 2026-12-09). L'utilisateur existe : son identifiant vient de
+ * `FIND_USER`.
+ */
+const READ_WORKDAY = `
+  select journee
+  from utilisateur
+  where id = $1`;
+
+/**
+ * Remplace la journée de travail d'un utilisateur, sur sa seule ligne. `pg` envoie le nombre en
+ * texte (`toString` de `prepareValue`, `pg` 8.23.1, lu le 2026-12-09), que Postgres lit d'après le
+ * type de la colonne, comme les heures de `WRITE_DAY` (non vérifié contre Neon). Le `check` de la
+ * colonne refuserait une valeur hors de 1 à 1440 : la route l'a déjà écartée.
+ */
+const WRITE_WORKDAY = `
+  update utilisateur
+  set journee = $2
+  where id = $1`;
+
+/**
  * Connexions au plus par pool. Chaque isolat de la Function crée le sien : la base en reçoit au
  * plus ce nombre fois les isolats vivants (doc Neon « Neon Functions runtime limits »).
  */
@@ -109,6 +131,15 @@ export function createNeonRepository(
     },
     async writeDay(user, { jour, arrivee, depart }) {
       await pool.query(WRITE_DAY, [user, jour, arrivee, depart]);
+    },
+    async readWorkday(user) {
+      const { rows } = await pool.query<{ journee: number }>(READ_WORKDAY, [
+        user,
+      ]);
+      return rows[0]!.journee;
+    },
+    async writeWorkday(user, minutes) {
+      await pool.query(WRITE_WORKDAY, [user, minutes]);
     },
   };
 }

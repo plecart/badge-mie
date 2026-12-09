@@ -1,6 +1,7 @@
 /**
- * L'application HTTP de Badge Mie (ADR-0001, « Décision », points 3 et 6). Elle ne lit ni
- * l'environnement ni l'horloge : ce dont elle dépend arrive en argument de {@link createApp}.
+ * L'application HTTP de Badge Mie (ADR-0001, « Décision », points 3, 5 et 6) : les journées de
+ * présence et le réglage de la durée de la journée de travail de chaque utilisateur. Elle ne lit
+ * ni l'environnement ni l'horloge : ce dont elle dépend arrive en argument de {@link createApp}.
  */
 
 import { createHash } from "node:crypto";
@@ -9,15 +10,16 @@ import {
   isIsoDate,
   isMonday,
   isTimeOrNull,
+  isWorkday,
   type PresenceDay,
   weekDates,
 } from "@badge-mie/week";
 import { Hono, type MiddlewareHandler } from "hono";
 
 /**
- * L'accès aux utilisateurs et à leurs présences, injecté : l'application ne connaît pas la base.
- * Un utilisateur s'y désigne par son identifiant, que seul {@link PresenceRepository.findUser}
- * donne.
+ * L'accès aux utilisateurs, à leurs présences et à leur journée de travail, injecté :
+ * l'application ne connaît pas la base. Un utilisateur s'y désigne par son identifiant, que seul
+ * {@link PresenceRepository.findUser} donne.
  */
 export interface PresenceRepository {
   /**
@@ -40,6 +42,18 @@ export interface PresenceRepository {
    * Précondition : `day` a passé les contrôles de `PUT /jours/:date` (voir {@link createApp}).
    */
   writeDay(user: number, day: PresenceDay): Promise<void>;
+  /**
+   * Rend la durée de la journée de travail de l'utilisateur, en minutes : 510 tant qu'il n'en a
+   * pas écrit d'autre.
+   */
+  readWorkday(user: number): Promise<number>;
+  /**
+   * Remplace la durée de la journée de travail de l'utilisateur.
+   *
+   * Précondition : `minutes` est un entier de 1 à 1440 ({@link isWorkday}), contrôle fait par
+   * `PUT /reglages` (voir {@link createApp}).
+   */
+  writeWorkday(user: number, minutes: number): Promise<void>;
 }
 
 /** Ce que la garde pose sur le contexte d'une requête admise : l'identifiant de son utilisateur. */
@@ -103,35 +117,61 @@ async function readWeek(
 }
 
 /**
- * Lit les deux heures du corps d'un `PUT /jours/:date`.
- *
- * Les clés en plus s'ignorent. Une clé absente se lit `undefined`, qui n'est ni `null` ni une
- * heure : elle est refusée comme une heure invalide. L'ordre des deux heures n'est pas vérifié ici.
+ * Lit le corps brut d'une requête comme un objet JSON, dont les clés restent à vérifier.
  *
  * @param text - Le corps brut de la requête.
- * @returns `{ arrivee, depart }`, ou `undefined` si le texte n'est pas du JSON, n'est pas un
- *   objet, ou si l'une des deux clés manque ou ne vaut ni `null` ni une heure `HH:MM`.
+ * @returns L'objet décodé, ou `undefined` si le texte n'est pas du JSON ou n'est pas un objet.
  */
-function parseHours(
-  text: string,
-): Pick<PresenceDay, "arrivee" | "depart"> | undefined {
+function parseObject(text: string): Record<string, unknown> | undefined {
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
     return undefined;
   }
-  if (typeof body !== "object" || body === null) return undefined;
-  const { arrivee, depart } = body as Record<string, unknown>;
+  return typeof body === "object" && body !== null
+    ? (body as Record<string, unknown>)
+    : undefined;
+}
+
+/**
+ * Lit les deux heures du corps d'un `PUT /jours/:date`.
+ *
+ * Les clés en plus s'ignorent. Une clé absente se lit `undefined`, qui n'est ni `null` ni une
+ * heure : elle est refusée comme une heure invalide. L'ordre des deux heures n'est pas vérifié ici.
+ *
+ * @param text - Le corps brut de la requête.
+ * @returns `{ arrivee, depart }`, ou `undefined` si le texte n'est pas un objet JSON, ou si l'une
+ *   des deux clés manque ou ne vaut ni `null` ni une heure `HH:MM`.
+ */
+function parseHours(
+  text: string,
+): Pick<PresenceDay, "arrivee" | "depart"> | undefined {
+  const { arrivee, depart } = parseObject(text) ?? {};
   return isTimeOrNull(arrivee) && isTimeOrNull(depart)
     ? { arrivee, depart }
     : undefined;
 }
 
 /**
- * Crée l'application. La garde du jeton passe avant tout le reste, route inconnue comprise, et
- * chaque route ne lit et n'écrit que les journées de l'utilisateur du jeton (ADR-0001,
- * « Décision », points 3 et 6).
+ * Lit la durée de la journée de travail du corps d'un `PUT /reglages`.
+ *
+ * Les clés en plus s'ignorent, comme pour {@link parseHours} ; une clé `journee` absente se lit
+ * `undefined`, refusée.
+ *
+ * @param text - Le corps brut de la requête.
+ * @returns La valeur de `journee`, ou `undefined` si le texte n'est pas un objet JSON, ou si
+ *   `journee` n'est pas un entier de 1 à 1440 ({@link isWorkday}).
+ */
+function parseWorkday(text: string): number | undefined {
+  const journee = parseObject(text)?.journee;
+  return isWorkday(journee) ? journee : undefined;
+}
+
+/**
+ * Crée l'application et ses quatre routes. La garde du jeton passe avant tout le reste, route
+ * inconnue comprise, et chaque route ne lit et n'écrit que les journées ou la journée de travail
+ * de l'utilisateur du jeton (ADR-0001, « Décision », points 3 et 6).
  *
  * `GET /semaines/:lundi` rend 400 si `:lundi` n'est pas un lundi `AAAA-MM-JJ` réel, et sinon les
  * 7 journées `{ jour, arrivee, depart }` de la semaine de l'utilisateur, du lundi au dimanche.
@@ -147,7 +187,16 @@ function parseHours(
  * l'API ne lit pas l'horloge, et l'heure du téléphone fait foi, corrigeable à la main (PRD #1,
  * « Hors périmètre », horloge serveur de référence).
  *
- * @param options.repository - Le dépôt des utilisateurs et de leurs présences.
+ * `GET /reglages` rend les réglages de l'utilisateur, `{ journee }` : la durée de sa journée de
+ * travail, en minutes (ADR-0001, « Décision », points 5 et 6).
+ *
+ * `PUT /reglages` remplace cette durée par la clé `journee` de son corps JSON, et rend 204 sans
+ * corps. Il rend 400 sans rien écrire si le corps n'est pas un objet JSON, ou si `journee` n'est
+ * pas un entier de 1 à 1440, la borne du `check` de la colonne `journee` ({@link isWorkday}) ;
+ * les autres clés s'ignorent.
+ *
+ * @param options.repository - Le dépôt des utilisateurs, de leurs présences et de leur journée
+ *   de travail.
  */
 export function createApp({
   repository,
@@ -181,6 +230,22 @@ export function createApp({
       return c.text("départ invalide : attendu un départ après l'arrivée", 400);
     }
     await repository.writeDay(c.get("user"), { jour, ...hours });
+    return c.body(null, 204);
+  });
+
+  app.get("/reglages", async (c) =>
+    c.json({ journee: await repository.readWorkday(c.get("user")) }),
+  );
+
+  app.put("/reglages", async (c) => {
+    const journee = parseWorkday(await c.req.text());
+    if (journee === undefined) {
+      return c.text(
+        "corps invalide : attendu { journee }, un entier de minutes de 1 à 1440",
+        400,
+      );
+    }
+    await repository.writeWorkday(c.get("user"), journee);
     return c.body(null, 204);
   });
 

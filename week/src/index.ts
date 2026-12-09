@@ -555,18 +555,50 @@ export function departureFollowsArrival(
 }
 
 /**
- * La durée d'une journée de travail, 8 h 30, en minutes (ADR-0001, « Décision », point 5) : le
- * crédit d'un jour férié non pointé du lundi au vendredi ({@link dayMinutes}), le seuil d'une
- * journée atteinte ({@link reachesWorkday}) et l'unité de l'objectif de la semaine
- * ({@link WEEK_TARGET_MINUTES}).
+ * La durée d'une journée de travail par défaut, 8 h 30, en minutes (ADR-0001, « Décision »,
+ * point 5) : celle d'un utilisateur qui n'a rien réglé, et celle de l'application tant qu'aucun
+ * réglage n'est lu. La journée de chacun est le crédit d'un jour férié non pointé du lundi au
+ * vendredi ({@link dayMinutes}), le seuil d'une journée atteinte ({@link reachesWorkday}) et
+ * l'unité de l'objectif de la semaine ({@link weekTarget}).
  */
-export const WORKDAY_MINUTES = 510;
+export const DEFAULT_WORKDAY_MINUTES = 510;
+
+/** Les minutes d'une journée de 24 h : la plus longue journée de travail qui se règle. */
+const DAY_MINUTES = 24 * HOUR_MINUTES;
+
+/** Les journées de travail d'une semaine, du lundi au vendredi. */
+const WEEK_WORKDAYS = 5;
 
 /**
- * L'objectif de la semaine, 42 h 30 : cinq journées de travail (ADR-0001, « Décision »,
- * point 5).
+ * Dit si une valeur est une durée de journée de travail : un entier de minutes de 1 à 1440, la
+ * borne du `check` de la colonne `journee` de la table `utilisateur`. À appeler avant de tenir
+ * pour telle une valeur décodée d'un JSON (corps de requête, réponse du serveur, état local),
+ * comme {@link isTimeOrNull} pour une heure : les calculs de ce module ne la vérifient pas.
+ *
+ * @param value - La valeur à vérifier, de n'importe quel type.
+ * @returns `true` pour un entier de 1 à 1440, bornes comprises ; `false` pour toute autre valeur,
+ *   un nombre décimal, `NaN`, un texte numérique, `null` ou `undefined` compris.
  */
-export const WEEK_TARGET_MINUTES = 5 * WORKDAY_MINUTES;
+export function isWorkday(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value > 0 &&
+    value <= DAY_MINUTES
+  );
+}
+
+/**
+ * Rend l'objectif de la semaine : cinq journées de travail, 42 h 30 à la journée par défaut
+ * (ADR-0001, « Décision », point 5).
+ *
+ * @param workday - La durée d'une journée de travail en minutes, telle que l'admet
+ *   {@link isWorkday} ; non vérifiée ici.
+ * @returns L'objectif en minutes.
+ */
+export function weekTarget(workday: number): number {
+  return WEEK_WORKDAYS * workday;
+}
 
 /**
  * Dit si la durée d'un jour est en direct à l'heure `now` : arrivée posée et atteinte, sans
@@ -604,39 +636,51 @@ function punchedMinutes(day: PresenceDay, now?: string): number | null {
  * dimanche, même férié, ne compte que ses heures pointées.
  *
  * @param day - La journée de présence.
+ * @param workday - La durée d'une journée de travail en minutes, telle que l'admet
+ *   {@link isWorkday} ; non vérifiée ici.
  * @param now - L'heure courante `HH:MM`, à ne passer que pour aujourd'hui : un jour arrivé et sans
  *   départ compte alors sa durée en direct, de l'arrivée à `now`, et rien tant que `now` précède
  *   l'arrivée.
- * @returns {@link WORKDAY_MINUTES} pour un férié du lundi au vendredi dont `arrivee` et `depart`
- *   valent `null` ; sinon la durée que rend {@link dayDuration}, jusqu'à `now` en direct, et
- *   `null` pour un jour incomplet.
+ * @returns `workday` pour un férié du lundi au vendredi dont `arrivee` et `depart` valent `null` ;
+ *   sinon la durée que rend {@link dayDuration}, jusqu'à `now` en direct, et `null` pour un jour
+ *   incomplet.
  * @throws {RangeError} si `day.jour` n'est pas une date réelle, si `now` est passé et n'est pas
  *   une heure `HH:MM`, ou si une heure lue pour la durée ne l'est pas : l'une des deux d'un jour
  *   complet, l'arrivée d'un jour sans départ quand `now` est passé.
  */
-export function dayMinutes(day: PresenceDay, now?: string): number | null {
+export function dayMinutes(
+  day: PresenceDay,
+  workday: number,
+  now?: string,
+): number | null {
   const time = parseDate(day.jour);
   // Lue avant le crédit, pour que `now` se valide aussi à un férié non pointé.
   const punched = punchedMinutes(day, now);
   const unpunched = day.arrivee === null && day.depart === null;
   if (unpunched && !isWeekendTime(time) && isHolidayTime(time)) {
-    return WORKDAY_MINUTES;
+    return workday;
   }
   return punched;
 }
 
 /**
  * Dit si un jour atteint la journée de travail : sa durée pointée — en direct jusqu'à `now`, comme
- * pour {@link dayMinutes} — vaut au moins {@link WORKDAY_MINUTES}, égal compris. Un samedi ou un
- * dimanche pointé suit la même règle. Le crédit d'un férié non pointé n'est pas une durée
- * pointée : il ne l'atteint pas.
+ * pour {@link dayMinutes} — vaut au moins `workday`, égal compris. Un samedi ou un dimanche pointé
+ * suit la même règle. Le crédit d'un férié non pointé n'est pas une durée pointée : il ne
+ * l'atteint pas.
  *
  * @param day - La journée de présence.
+ * @param workday - La durée d'une journée de travail en minutes, telle que l'admet
+ *   {@link isWorkday} ; non vérifiée ici.
  * @param now - L'heure courante `HH:MM`, à ne passer que pour aujourd'hui.
  * @throws {RangeError} sur `now` ou une heure lue mal formés, comme {@link dayMinutes}.
  */
-export function reachesWorkday(day: PresenceDay, now?: string): boolean {
-  return (punchedMinutes(day, now) ?? 0) >= WORKDAY_MINUTES;
+export function reachesWorkday(
+  day: PresenceDay,
+  workday: number,
+  now?: string,
+): boolean {
+  return (punchedMinutes(day, now) ?? 0) >= workday;
 }
 
 /**
