@@ -117,6 +117,87 @@ describe("loadWorkday", () => {
   });
 });
 
+describe("une lecture qui croise un enregistrement", () => {
+  /** Une promesse à résoudre de l'extérieur : une réponse du serveur qui attend. */
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((onResolve, onReject) => {
+      resolve = onResolve;
+      reject = onReject;
+    });
+    return { promise, resolve, reject };
+  }
+
+  /**
+   * Lance une lecture de la journée qui attend sa réponse, au moment que dit `start` par rapport à
+   * l'enregistrement de 420 minutes, puis rend la journée de 510 minutes à la lecture une fois
+   * l'enregistrement conclu comme le dit `outcome`.
+   *
+   * @returns Les valeurs affichées et la journée en cache, une fois la lecture conclue.
+   */
+  async function crossing(
+    start: "avant" | "pendant",
+    outcome: "réussi" | "refusé",
+  ): Promise<[number[], number]> {
+    const storage = memoryStorage();
+    const reading = deferred<number>();
+    const writing = deferred<void>();
+    const shown: number[] = [];
+    const load = () =>
+      loadWorkday({ storage, read: () => reading.promise }, (minutes) =>
+        shown.push(minutes),
+      );
+
+    const earlyLoad = start === "avant" ? load() : null;
+    const saved = saveWorkday(
+      { storage, write: () => writing.promise },
+      420,
+    ).catch(() => {});
+    const loading = earlyLoad ?? load();
+    if (outcome === "réussi") writing.resolve();
+    else writing.reject(new ServerUnreachableError());
+    await saved;
+    reading.resolve(510);
+    await loading;
+
+    return [shown, await readCachedWorkday(storage)];
+  }
+
+  it.each(["avant", "pendant"] as const)(
+    "n'affiche ni ne garde la journée d'une lecture partie %s un enregistrement réussi et revenue après lui",
+    async (start) => {
+      expect(await crossing(start, "réussi")).toEqual([[], 420]);
+    },
+  );
+
+  it("affiche et garde la journée lue quand l'enregistrement croisé est refusé : seule la valeur du serveur est crue", async () => {
+    expect(await crossing("avant", "refusé")).toEqual([[510], 510]);
+  });
+
+  it("affiche la journée d'une lecture croisée par l'enregistrement réussi d'un autre espace", async () => {
+    const reading = deferred<number>();
+    const shown: number[] = [];
+    const loading = loadWorkday(
+      { storage: memoryStorage(), read: () => reading.promise },
+      (minutes) => shown.push(minutes),
+    );
+
+    await saveWorkday({ storage: memoryStorage(), write: async () => {} }, 420);
+    reading.resolve(510);
+    await loading;
+
+    expect(shown).toEqual([510]);
+  });
+
+  it("affiche la journée d'une lecture partie après un enregistrement réussi", async () => {
+    const storage = memoryStorage();
+    await saveWorkday({ storage, write: async () => {} }, 420);
+
+    expect(await shownBy(storage, async () => 480)).toEqual([480]);
+  });
+});
+
 describe("saveWorkday", () => {
   it("écrit la journée sur le serveur, puis la garde en cache", async () => {
     const storage = memoryStorage();
