@@ -20,11 +20,7 @@ Usage : python mutation.py <racine du dépôt> <mutations.json>
 - `targets` : ce que la commande reçoit en arguments — le **fichier de test visé**, pas la suite.
 - `reporter` : `junit` (pytest), `vitest` ou `playwright` ; défaut `junit`. Les commandes du
   projet sont des cibles `make`, donc le lanceur se nomme ici au lieu d'être deviné.
-- `label` et `stack` : la ligne de « Commandes du projet » à lire ; `label` vaut `test ciblé` par
-  défaut. `stack` nomme la pile par son titre en gras `**<Pile> (…)**`, d'un seul mot, `""` pour
-  des lignes sans titre ; absente ou `null`, elle vaut `""` dans une section sans aucun titre de
-  pile — une config à une seule pile —, `Back` sinon. Un libellé présent deux fois dans la pile
-  lue est refusé : un titre d'un autre format y fond les lignes de sa pile.
+- `label` et `stack` : la ligne de « Commandes du projet » à lire ; défauts `test ciblé` / `Back`.
 - `old` s'écrit en LF : les fins de ligne du fichier muté lui sont appliquées à la lecture.
 
 Tout tient dans ce fichier, racine mise à part : un harnais paramétré par sa ligne de commande
@@ -66,11 +62,9 @@ TRAILING_COMMENT = re.compile(r"\s{2,}#.*$")
 PLACEHOLDER = re.compile(r"\s*<[^>]+>")
 COMMANDS_SECTION = "## Commandes du projet"
 UNAVAILABLE = "n/a"
-# La pile lue quand le fichier de mutations n'en nomme pas et que la section a des titres.
-DEFAULT_STACK = "Back"
 
 
-def project_command(config: Path, label: str, stack: str | None = None) -> str:
+def project_command(config: Path, label: str, stack: str = "Back") -> str:
     """La commande que « Commandes du projet » associe à un libellé, dans une pile donnée.
 
     Les libellés se répètent d'une pile à l'autre — « test ciblé » existe pour le back, l'infra
@@ -80,51 +74,36 @@ def project_command(config: Path, label: str, stack: str | None = None) -> str:
     Args:
         config: le `pipeline.config.md` à lire.
         label: le libellé exact de la ligne, sans ses espaces d'alignement.
-        stack: le nom de la pile, tel que son titre en gras le porte ; `""` pour les lignes
-            qu'aucun titre ne précède. `None` : `""` si la section n'a aucun titre de pile —
-            une config à une seule pile —, `Back` sinon.
+        stack: le nom de la pile, tel que son titre en gras le porte.
 
     Returns:
         La commande, commentaire retiré et gabarits `<…>` ôtés — l'appelant ajoute ses cibles.
 
     Raises:
         LookupError: aucune ligne pour ce couple, ou une ligne marquée `n/a` — l'étape est
-            absente du projet, et la deviner vaudrait moins que s'arrêter. Ou plusieurs lignes
-            pour ce couple : choisir la première serait deviner la pile.
+            absente du projet, et la deviner vaudrait moins que s'arrêter.
     """
-    section: list[str] = []
     inside = False
+    current = ""
     for line in config.read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):
             inside = line.strip() == COMMANDS_SECTION
-        elif inside:
-            section.append(line)
-    if stack is None:
-        stack = DEFAULT_STACK if any(STACK_HEADING.match(line) for line in section) else ""
-    where = f"la pile {stack}" if stack else "les lignes sans titre de pile"
-    current = ""
-    commands: list[str] = []
-    for line in section:
+            continue
+        if not inside:
+            continue
         heading = STACK_HEADING.match(line)
         if heading:
             current = heading.group("stack")
             continue
         found = COMMAND_LINE.match(line)
-        if found and current == stack and found.group("label").strip() == label:
-            commands.append(found.group("command"))
-    if not commands:
-        raise LookupError(f"aucune commande « {label} » pour {where} dans {config}")
-    # Un titre de pile que `STACK_HEADING` ne reconnaît pas fond ses lignes dans la pile
-    # précédente : deux lignes du même libellé disent alors que ce titre est à corriger.
-    if len(commands) > 1:
-        raise LookupError(
-            f"{len(commands)} lignes « {label} » pour {where} : un titre de pile hors du format "
-            "`**<Pile> (…)**` (un seul mot) y fond une autre pile — le corriger dans la config"
-        )
-    command = PLACEHOLDER.sub("", TRAILING_COMMENT.sub("", commands[0])).strip()
-    if command == UNAVAILABLE:
-        raise LookupError(f"« {label} » vaut `n/a` pour {where} : étape absente")
-    return command
+        if not found or current != stack or found.group("label").strip() != label:
+            continue
+        bare = TRAILING_COMMENT.sub("", found.group("command"))
+        command = PLACEHOLDER.sub("", bare).strip()
+        if command == UNAVAILABLE:
+            raise LookupError(f"« {label} » vaut `n/a` pour la pile {stack} : étape absente")
+        return command
+    raise LookupError(f"aucune commande « {label} » pour la pile {stack} dans {config}")
 
 
 # --- Les rapporteurs : demander un rapport structuré, puis le lire ----------------------------
@@ -511,9 +490,7 @@ class Suite:
         return cls(
             root,
             project_command(
-                root / CONFIG,
-                str(spec.get("label", "test ciblé")),
-                None if spec.get("stack") is None else str(spec["stack"]),
+                root / CONFIG, str(spec.get("label", "test ciblé")), str(spec.get("stack", "Back"))
             ),
             REPORTERS[name],
             string_list(spec.get("targets", []), "targets", allow_empty=True),
