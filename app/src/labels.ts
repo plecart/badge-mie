@@ -3,12 +3,12 @@
  * son indication pour TalkBack, le message de la barre du dernier geste, accepté, refusé ou
  * interrompu, la durée d'une carte, le sur-titre de l'en-tête et son libellé d'accessibilité, le
  * total de la semaine et son objectif, l'indicateur d'envoi (issue #4, décision 1 ; issue #33 ;
- * issue #42) ; ceux que le bouton du widget d'écran d'accueil ajoute aux libellés de l'app (issue
- * #20) ; et ce que TalkBack lit d'une valeur encore inconnue, par son état plutôt que par le « - »
- * affiché (issue #57), ou d'une valeur qui se charge, affichée en squelette (issue #42). Un
- * `…Text` rend ce qui s'affiche, un `…Spoken` ce qui se lit à sa place, `undefined` quand TalkBack
- * lit le texte affiché tel quel. Module pur : l'écran et le widget les composent sans rien décider
- * (PRD #1, module 5).
+ * issue #42) ; ceux de l'écran Réglages (issue #69) ; ceux que le bouton du widget d'écran d'accueil
+ * ajoute aux libellés de l'app (issue #20) ; et ce que TalkBack lit d'une valeur encore inconnue,
+ * par son état plutôt que par le « - » affiché (issue #57), ou d'une valeur qui se charge, affichée
+ * en squelette (issue #42). Un `…Text` rend ce qui s'affiche, un `…Spoken` ce qui se lit à sa
+ * place, `undefined` quand TalkBack lit le texte affiché tel quel. Module pur : les écrans et le
+ * widget les composent sans rien décider (PRD #1, module 5).
  */
 
 import {
@@ -319,3 +319,29 @@ export const SAVED = "Enregistré";
 export function editHint(field: TimeField, date: string): string {
   return `Modifier ${field === "arrivee" ? "l'arrivée" : "le départ"} du ${dayLabel(date)}`;
 }
+
+/** Le titre de l'écran Réglages, et le nom que TalkBack lit de l'engrenage qui l'ouvre. */
+export const SETTINGS_TITLE = "Réglages";
+
+/** Le nom que TalkBack lit de « ← », qui ferme l'écran Réglages. */
+export const BACK_LABEL = "Retour";
+
+/** Le nom du réglage de la durée d'une journée de travail, au-dessus de sa valeur. */
+export const WORKDAY_LABEL = "Durée d'une journée";
+
+/**
+ * Rend ce qui suit la durée d'une journée sur l'écran Réglages : l'objectif de la semaine qui en
+ * découle, cinq journées, comme {@link weekTargetText}.
+ *
+ * @example weekTargetSentence(510) // « soit 42 h 30 par semaine »
+ * @param workday - La durée d'une journée de travail en minutes.
+ */
+export function weekTargetSentence(workday: number): string {
+  return `soit ${formatDuration(weekTarget(workday))} par semaine`;
+}
+
+/**
+ * Le message d'un enregistrement du réglage refusé, sous sa valeur revenue à celle d'avant (issue
+ * #69, « Décisions », « Sans réseau, l'enregistrement est refusé »).
+ */
+export const SETTING_NOT_SAVED = "Serveur injoignable, réglage non enregistré";

@@ -15,8 +15,10 @@
  * squelettes, qui pulsent ensemble tant que la semaine affichée se charge (`./Skeleton`, issue
  * #42). L'objectif de la semaine, le crédit d'un férié non pointé et le vert d'une journée atteinte
  * suivent la journée de travail réglée, la même pour toute semaine (issue #69) : celle du cache à
- * l'ouverture, puis celle du serveur, relue à l'ouverture et au retour au premier plan
- * (`./settings-store`).
+ * l'ouverture, puis celle du serveur, relue à l'ouverture, au retour au premier plan et à
+ * l'ouverture de l'écran Réglages (`./settings-store`). Un engrenage en haut à droite, hors de la
+ * page qui glisse, ouvre cet écran par-dessus (`./SettingsScreen`) ; la journée qui y est
+ * enregistrée vaut aussitôt ici.
  */
 
 import {
@@ -33,6 +35,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
   Animated,
   AppState,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -40,12 +43,19 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { readSettings, readWeek, TokenRejectedError, writeDay } from "./api";
+import {
+  readSettings,
+  readWeek,
+  TokenRejectedError,
+  writeDay,
+  writeSettings,
+} from "./api";
 import { followCurrentWeek, isCurrentWeek } from "./current-week";
 import { DayCard } from "./DayCard";
 import {
   pendingText,
   SAVED,
+  SETTINGS_TITLE,
   TOTAL_LABEL,
   TOTAL_SLOT_TEMPLATE,
   totalSpoken,
@@ -57,9 +67,18 @@ import {
 import type { TimeField } from "./punch";
 import { PunchDock } from "./PunchDock";
 import { createSendQueue, justEmptied } from "./send-queue";
-import { loadWorkday } from "./settings-store";
+import { loadWorkday, saveWorkday } from "./settings-store";
+import { SettingsScreen } from "./SettingsScreen";
 import { Skeleton, SkeletonPulse } from "./Skeleton";
-import { FONTS, type Palette, TABULAR_NUMS, usePalette } from "./theme";
+import {
+  FONTS,
+  ICON_BUTTON,
+  ICON_GLYPH,
+  META_TEXT,
+  type Palette,
+  TABULAR_NUMS,
+  usePalette,
+} from "./theme";
 import { useClock } from "./use-clock";
 import { useGestures } from "./use-gestures";
 import { useReduceMotion } from "./use-reduce-motion";
@@ -82,6 +101,12 @@ const DAY_NAMES = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
  * voisine entre vide, sans préchargement »).
  */
 const NOT_LOADED: WeekView = { days: null, unreachable: false };
+
+/**
+ * L'engrenage qui ouvre l'écran Réglages : « ⚙ » (U+2699) suivi du sélecteur de variante U+FE0E,
+ * qui le demande en texte, de la couleur qu'on lui donne, plutôt qu'en emoji (issue #69).
+ */
+const GEAR = "\u2699\uFE0E";
 
 /** Le corps du sur-titre de l'en-tête, et son espacement de 0,08em. */
 const OVERLINE_SIZE = 11;
@@ -140,6 +165,9 @@ export function WeekScreen({
   const [pending, setPending] = useState<number | null>(null);
   // La journée de travail réglée, en minutes, pour toute semaine affichée.
   const [workday, setWorkday] = useState(initialWorkday);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Incrémenté à chaque ouverture de l'écran Réglages, pour y relire la journée réglée.
+  const [settingsOpenings, setSettingsOpenings] = useState(0);
   const reportTokenRejected = useEffectEvent(onTokenRejected);
 
   // Une file par jeton, dans son espace, qui envoie avec lui ; `reportTokenRejected` appelle
@@ -182,8 +210,8 @@ export function WeekScreen({
     };
   }, [monday, token, storage, queue, reloads]);
 
-  // La journée réglée, relue sur le serveur à l'ouverture de l'écran et au retour au premier plan ;
-  // sans réseau, celle déjà affichée reste.
+  // La journée réglée, relue sur le serveur à l'ouverture de l'écran, au retour au premier plan et
+  // à l'ouverture de l'écran Réglages ; sans réseau, celle déjà affichée reste.
   useEffect(() => {
     // Une lecture d'un autre jeton, ou d'un écran démonté, n'affiche plus rien.
     let current = true;
@@ -204,7 +232,7 @@ export function WeekScreen({
       current = false;
       appState.remove();
     };
-  }, [token, storage]);
+  }, [token, storage, settingsOpenings]);
 
   // Les déclencheurs de la relance (issue #4, décision 8) : l'ouverture de l'écran, le retour du
   // réseau, le retour au premier plan, qui relit aussi la semaine affichée et le nombre de jours
@@ -253,27 +281,65 @@ export function WeekScreen({
   const step = (weeks: WeekStep) =>
     setMonday((displayed) => addWeeks(displayed, weeks));
 
+  function openSettings() {
+    setSettingsOpen(true);
+    setSettingsOpenings((count) => count + 1);
+  }
+
+  /**
+   * Enregistre la journée choisie sur l'écran Réglages ; réussie, toute semaine affichée la prend
+   * aussitôt. Un jeton refusé ferme l'écran Réglages et passe par `onTokenRejected`, appelé ici
+   * directement : un gestionnaire d'événement n'appelle pas `reportTokenRejected`, réservé aux
+   * effets (documentation de `useEffectEvent`, react.dev, lue le 2026-12-09).
+   *
+   * @throws l'erreur de l'écriture, hors jeton refusé : l'écran Réglages affiche le refus.
+   */
+  async function saveSettings(minutes: number) {
+    try {
+      await saveWorkday(
+        { storage, write: (journee) => writeSettings(token, journee) },
+        minutes,
+      );
+    } catch (error) {
+      if (!(error instanceof TokenRejectedError)) throw error;
+      setSettingsOpen(false);
+      onTokenRejected();
+      return;
+    }
+    setWorkday(minutes);
+  }
+
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: palette.bg }]}>
-      <SkeletonPulse active={isLoading(view)}>
-        <WeekPager
-          monday={monday}
-          onChange={setMonday}
-          renderPage={(page) => (
-            <WeekPage
-              monday={page}
-              view={page === monday ? view : NOT_LOADED}
-              isCurrent={isCurrentWeek(page, currentMonday)}
-              clock={clock}
-              pending={pending}
-              workday={workday}
-              onEdit={gestures.edit}
-              onStep={step}
-              palette={palette}
-            />
-          )}
-        />
-      </SkeletonPulse>
+      <View style={styles.pages}>
+        <SkeletonPulse active={isLoading(view)}>
+          <WeekPager
+            monday={monday}
+            onChange={setMonday}
+            renderPage={(page) => (
+              <WeekPage
+                monday={page}
+                view={page === monday ? view : NOT_LOADED}
+                isCurrent={isCurrentWeek(page, currentMonday)}
+                clock={clock}
+                pending={pending}
+                workday={workday}
+                onEdit={gestures.edit}
+                onStep={step}
+                palette={palette}
+              />
+            )}
+          />
+        </SkeletonPulse>
+        <Pressable
+          style={styles.gear}
+          onPress={openSettings}
+          accessibilityRole="button"
+          accessibilityLabel={SETTINGS_TITLE}
+        >
+          <Text style={[ICON_GLYPH, { color: palette.muted }]}>{GEAR}</Text>
+        </Pressable>
+      </View>
 
       <PunchDock
         message={gestures.message}
@@ -288,6 +354,13 @@ export function WeekScreen({
               }
         }
         palette={palette}
+      />
+
+      <SettingsScreen
+        visible={settingsOpen}
+        workday={workday}
+        onSave={saveSettings}
+        onClose={() => setSettingsOpen(false)}
       />
     </SafeAreaView>
   );
@@ -534,6 +607,9 @@ function Indicator({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  pages: { flex: 1 },
+  // En haut à droite, sur l'en-tête de la page sans le décaler ; la page glisse dessous.
+  gear: { ...ICON_BUTTON, position: "absolute", top: 0, right: 4 },
   header: { alignItems: "center", paddingHorizontal: 16, paddingTop: 8 },
   overline: {
     fontFamily: FONTS.textStrong,
@@ -551,9 +627,7 @@ const styles = StyleSheet.create({
   },
   indicator: { flexDirection: "row", alignItems: "center", gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  // Une hauteur de ligne fixe : la ligne du total garde la sienne, l'indicateur d'envoi affiché ou
-  // non, quelles que soient les métriques des deux polices.
-  metaText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 18 },
+  metaText: META_TEXT,
   totalValue: { fontFamily: FONTS.digitsStrong, ...TABULAR_NUMS },
   // Les trois textes de la ligne du total, séparés de la largeur d'une espace.
   total: { flexDirection: "row", gap: 4 },

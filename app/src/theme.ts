@@ -54,6 +54,32 @@ export const BUTTON = {
 export const BUTTON_LABEL = { fontFamily: FONTS.textStrong, fontSize: 16 };
 
 /**
+ * Le petit texte des écrans : la ligne du total de la semaine et ses messages, le nom du réglage
+ * de l'écran Réglages et ce qui le suit. Une hauteur de ligne fixe : la ligne du total garde la
+ * sienne, l'indicateur d'envoi affiché ou non, quelles que soient les métriques des deux polices.
+ */
+export const META_TEXT = {
+  fontFamily: FONTS.text,
+  fontSize: 13,
+  lineHeight: 18,
+};
+
+/** Le côté minimal d'une cible tactile, en dp, celui des consignes d'accessibilité d'Android. */
+export const TOUCH_TARGET = 48;
+
+/**
+ * Un bouton fait d'un seul caractère, l'engrenage de l'écran de la semaine ou « ← » de l'écran
+ * Réglages : une cible tactile carrée, le caractère centré ; sa couleur se donne à part.
+ */
+export const ICON_BUTTON = {
+  width: TOUCH_TARGET,
+  height: TOUCH_TARGET,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+export const ICON_GLYPH = { fontSize: 22 };
+
+/**
  * Le titre d'une heure, « ARRIVÉE » ou « DÉPART », puis l'heure, sur une carte de l'écran comme
  * sur le widget ; leur couleur se donne à part, selon le mode et l'heure.
  */

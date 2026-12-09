@@ -18,11 +18,14 @@ import {
 } from "react-native";
 import { HoldButton } from "./HoldButton";
 import { punchColors } from "./palette";
-import { BUTTON, BUTTON_LABEL, FONTS, type Palette } from "./theme";
+import {
+  BUTTON,
+  BUTTON_LABEL,
+  FONTS,
+  type Palette,
+  TOUCH_TARGET,
+} from "./theme";
 import { useReduceMotion } from "./use-reduce-motion";
-
-/** La hauteur d'« Annuler », cible tactile, que la barre garde aussi pour un refus, sans lui. */
-const TOUCH_HEIGHT = 48;
 
 /**
  * La durée du fondu enchaîné du bouton du bas, choisi par le mainteneur à l'arrêt visuel de #42
@@ -230,12 +233,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    minHeight: TOUCH_HEIGHT,
+    // La hauteur d'« Annuler », que la barre garde aussi pour un refus, sans lui.
+    minHeight: TOUCH_TARGET,
     paddingHorizontal: 16,
     borderRadius: 12,
   },
   message: { flex: 1, fontFamily: FONTS.text, fontSize: 14 },
-  undoButton: { minHeight: TOUCH_HEIGHT, justifyContent: "center" },
+  undoButton: { minHeight: TOUCH_TARGET, justifyContent: "center" },
   undo: { fontFamily: FONTS.textStrong, fontSize: 14 },
   secondary: { borderWidth: 1 },
 });
