@@ -54,9 +54,10 @@ export const BUTTON = {
 export const BUTTON_LABEL = { fontFamily: FONTS.textStrong, fontSize: 16 };
 
 /**
- * Le petit texte des écrans : la ligne du total de la semaine et ses messages, le nom du réglage
- * de l'écran Réglages et ce qui le suit. Une hauteur de ligne fixe : la ligne du total garde la
- * sienne, l'indicateur d'envoi affiché ou non, quelles que soient les métriques des deux polices.
+ * Le petit texte des écrans : la ligne du total de la semaine, l'indicateur d'envoi et « Serveur
+ * injoignable » ; sur l'écran Réglages, l'objectif qui suit le nom du réglage et le message de
+ * refus. Une hauteur de ligne fixe : la ligne du total garde la sienne, l'indicateur d'envoi
+ * affiché ou non, quelles que soient les métriques des deux polices.
  */
 export const META_TEXT = {
   fontFamily: FONTS.text,
@@ -64,7 +65,11 @@ export const META_TEXT = {
   lineHeight: 18,
 };
 
-/** Le côté minimal d'une cible tactile, en dp, celui des consignes d'accessibilité d'Android. */
+/**
+ * Le côté minimal d'une cible tactile, en dp, celui des consignes d'accessibilité d'Android
+ * (`developer.android.com/guide/topics/ui/accessibility/apps`, « Use large, simple controls »,
+ * lu le 2026-12-10).
+ */
 export const TOUCH_TARGET = 48;
 
 /**
@@ -78,6 +83,8 @@ export const ICON_BUTTON = {
   alignItems: "center",
   justifyContent: "center",
 } as const;
+
+/** Le glyphe d'un {@link ICON_BUTTON} tiré d'une police, l'engrenage ; sa couleur se donne à part. */
 export const ICON_GLYPH = { fontSize: 22 };
 
 /**
