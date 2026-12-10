@@ -68,8 +68,9 @@ export const META_TEXT = {
 export const TOUCH_TARGET = 48;
 
 /**
- * Un bouton fait d'un seul caractère, l'engrenage de l'écran de la semaine ou « ← » de l'écran
- * Réglages : une cible tactile carrée, le caractère centré ; sa couleur se donne à part.
+ * Un bouton fait d'une seule icône, l'engrenage de l'écran de la semaine ({@link ICON_GLYPH}) ou
+ * le chevron de retour de l'écran Réglages : une cible tactile carrée, l'icône centrée ; sa couleur
+ * se donne à part.
  */
 export const ICON_BUTTON = {
   width: TOUCH_TARGET,

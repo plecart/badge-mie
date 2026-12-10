@@ -312,7 +312,7 @@ describe("les textes de l'écran Réglages", () => {
       SETTING_NOT_SAVED,
       "Serveur injoignable, réglage non enregistré",
     ],
-    ["le nom de « ← » sous TalkBack", BACK_LABEL, "Retour"],
+    ["le nom du chevron de retour sous TalkBack", BACK_LABEL, "Retour"],
   ])("écrit %s « %s »", (_, text, expected) => {
     expect(text).toBe(expected);
   });

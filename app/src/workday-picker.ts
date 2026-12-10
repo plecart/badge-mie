@@ -9,6 +9,9 @@ import { isWorkdayMinutes } from "@badge-mie/week";
 
 const HOUR_MINUTES = 60;
 
+/** La dernière minute du sélecteur, « 23:59 ». */
+const LAST_PICKER_MINUTE = 24 * HOUR_MINUTES - 1;
+
 /** Écrit un nombre sur deux chiffres, complété d'un zéro à gauche. */
 function twoDigits(value: number): string {
   return String(value).padStart(2, "0");
@@ -18,12 +21,14 @@ function twoDigits(value: number): string {
  * Rend l'heure qui préremplit le sélecteur pour une durée de journée.
  *
  * @example workdayTime(510) // « 08:30 »
- * @param workday - La durée en minutes, de 1 à 1439 : 1440, que le sélecteur n'atteint pas, n'a
- *   pas d'heure.
+ * @param workday - La durée en minutes, de 1 à 1440. 1440, que l'API admet mais que le sélecteur
+ *   n'atteint pas, s'y préremplit à sa dernière minute, « 23:59 » : « 24:00 » passerait au
+ *   lendemain (`instantAt` de `./today`) et l'ouvrirait à « 00:00 ».
  * @returns L'heure `HH:MM` de `00:01` à `23:59`.
  */
 export function workdayTime(workday: number): string {
-  return `${twoDigits(Math.floor(workday / HOUR_MINUTES))}:${twoDigits(workday % HOUR_MINUTES)}`;
+  const minutes = Math.min(workday, LAST_PICKER_MINUTE);
+  return `${twoDigits(Math.floor(minutes / HOUR_MINUTES))}:${twoDigits(minutes % HOUR_MINUTES)}`;
 }
 
 /**

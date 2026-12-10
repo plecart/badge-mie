@@ -8,6 +8,8 @@ describe("workdayTime", () => {
     [60, "01:00"],
     [1, "00:01"],
     [1439, "23:59"],
+    // 24 h, admise par l'API mais hors du sélecteur : sa dernière minute.
+    [1440, "23:59"],
   ])(
     "préremplit le sélecteur d'une journée de %i minutes à « %s »",
     (workday, time) => {
