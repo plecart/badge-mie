@@ -104,7 +104,8 @@ const NOT_LOADED: WeekView = { days: null, unreachable: false };
 
 /**
  * L'engrenage qui ouvre l'écran Réglages : « ⚙ » (U+2699) suivi du sélecteur de variante U+FE0E,
- * qui le demande en texte, de la couleur qu'on lui donne, plutôt qu'en emoji (issue #69).
+ * qui le demande en texte, de la couleur qu'on lui donne, plutôt qu'en emoji (décision du briefing
+ * de la PR #78).
  */
 const GEAR = "\u2699\uFE0E";
 
