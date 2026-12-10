@@ -498,10 +498,11 @@ export function emptyDay(jour: string): PresenceDay {
 /**
  * Minutes écoulées depuis minuit pour une heure `HH:MM`.
  *
+ * @example minutesOf("08:30") // 510
  * @throws {RangeError} si `time` n'est pas une heure de `00:00` à `23:59` écrite `HH:MM`, sans
  *   secondes.
  */
-function minutesOf(time: string): number {
+export function minutesOf(time: string): number {
   const match = TIME.exec(time);
   if (!match) {
     throw new RangeError(`heure invalide : « ${time} », attendu HH:MM`);

@@ -5,7 +5,7 @@
  * choisie par `currentTime` de `./today`, comme la correction d'une heure (`./use-gestures`).
  */
 
-import { isWorkdayMinutes } from "@badge-mie/week";
+import { isWorkdayMinutes, minutesOf } from "@badge-mie/week";
 
 const HOUR_MINUTES = 60;
 
@@ -40,9 +40,10 @@ export function workdayTime(workday: number): string {
  * @param time - L'heure choisie, `HH:MM` de `00:00` à `23:59`, telle que la rend `currentTime`.
  * @param current - La durée déjà réglée, en minutes.
  * @returns La nouvelle durée en minutes, de 1 à 1439, ou `null`.
+ * @throws {RangeError} si `time` n'est pas une heure `HH:MM`, comme `minutesOf` de
+ *   `@badge-mie/week`.
  */
 export function pickedWorkday(time: string, current: number): number | null {
-  const minutes =
-    Number(time.slice(0, 2)) * HOUR_MINUTES + Number(time.slice(3, 5));
+  const minutes = minutesOf(time);
   return isWorkdayMinutes(minutes) && minutes !== current ? minutes : null;
 }
