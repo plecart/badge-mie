@@ -38,6 +38,10 @@ describe("pickedWorkday", () => {
     expect(pickedWorkday(time, 510)).toBeNull();
   });
 
+  it("lève une RangeError sur une heure mal formée", () => {
+    expect(() => pickedWorkday("24:00", 510)).toThrow(RangeError);
+  });
+
   it.each([1, 444, 510, 1439])(
     "rend telle quelle la journée de %i minutes qui préremplit le sélecteur",
     (workday) => {

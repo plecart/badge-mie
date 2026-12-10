@@ -18,6 +18,7 @@ import {
   isTime,
   isTimeOrNull,
   isWorkdayMinutes,
+  minutesOf,
   mondayOf,
   type PresenceDay,
   reachesWorkday,
@@ -380,6 +381,25 @@ describe("lundis invalides", () => {
       new RangeError("lundi invalide : « 2026-11-18 », attendu un lundi"),
     );
   });
+});
+
+describe("minutesOf", () => {
+  it.each([
+    ["00:00", 0],
+    ["08:30", 510],
+    ["23:59", 1439],
+  ])("rend de « %s » %i minutes depuis minuit", (time, minutes) => {
+    expect(minutesOf(time)).toBe(minutes);
+  });
+
+  it.each(["24:00", "8:30"])(
+    "lève une RangeError qui nomme l'heure mal formée « %s »",
+    (time) => {
+      expect(() => minutesOf(time)).toThrow(
+        new RangeError(`heure invalide : « ${time} », attendu HH:MM`),
+      );
+    },
+  );
 });
 
 describe("dayDuration", () => {
