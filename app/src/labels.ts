@@ -323,7 +323,7 @@ export function editHint(field: TimeField, date: string): string {
 /** Le titre de l'écran Réglages, et le nom que TalkBack lit de l'engrenage qui l'ouvre. */
 export const SETTINGS_TITLE = "Réglages";
 
-/** Le nom que TalkBack lit de « ← », qui ferme l'écran Réglages. */
+/** Le nom que TalkBack lit du chevron de retour, qui ferme l'écran Réglages. */
 export const BACK_LABEL = "Retour";
 
 /** Le nom du réglage de la durée d'une journée de travail, au-dessus de sa valeur. */
