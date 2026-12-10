@@ -44,7 +44,9 @@ APK, ni store ni compte, et le minimum de pièces mobiles.
   [version 1.1.1](https://github.com/plecart/badge-mie/releases/tag/v1.1.1) : la semaine sur
   sept jours avec les jours fériés, et le widget Android ; puis la
   [version 1.2.0](https://github.com/plecart/badge-mie/releases/tag/v1.2.0) : la semaine qui
-  se change d'un glissement, le total lu sur l'objectif de 42 h 30 et des horaires alignés.
+  se change d'un glissement, le total lu sur l'objectif de 42 h 30 et des horaires alignés ; puis
+  la [version 1.3.0](https://github.com/plecart/badge-mie/releases/tag/v1.3.0) : plusieurs
+  utilisateurs, chacun avec son jeton, et la durée de la journée réglable.
 - **À venir** : les congés posés dans un calendrier et un rappel quand un pointage manque.
 
 Le découpage vit dans les [issues](https://github.com/plecart/badge-mie/issues) et les
